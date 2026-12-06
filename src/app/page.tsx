@@ -61,8 +61,11 @@ export default function Home(){
  }
  useEffect(()=>{
   if(!supabase){setLoading(false);return;}
-  supabase.auth.getSession().then(({data})=>{if(data.session?.user){setUser(data.session.user);void loadWorkspace(data.session.user);}else setLoading(false);});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user??null);if(session?.user)void loadWorkspace(session.user);else{setWorkspaceId(null);setLeads([]);setFollowUps([]);setMembers([]);setLoading(false);}});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+   setUser(session?.user??null);
+   if(session?.user){window.setTimeout(()=>void loadWorkspace(session.user),0);}
+   else{setWorkspaceId(null);setLeads([]);setFollowUps([]);setMembers([]);setActivities([]);setLoading(false);}
+  });
   return()=>subscription.unsubscribe();
  },[]);
  async function authenticate(e:FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setError("");setNotice("");const r=mode==="signup"?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});if(r.error)setError(r.error.message);else if(mode==="signup"&&!r.data.session)setNotice("Account created. Confirm your email, then sign in.");setBusy(false);}
