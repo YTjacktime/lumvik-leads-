@@ -9,7 +9,7 @@ A multi-tenant lead management workspace built with Next.js 15, TypeScript, Reac
 - Follow-up tasks with due dates, completion and overdue indicators
 - Workspace invitations and member directory
 - Dashboard metrics, stage breakdown and CSV export
-- Free, copy-ready follow-up message templates (no AI API required)
+- Free, copy-ready follow-up message templates (no AI API required)\n- Gmail OAuth connection, recent-message API and Gmail draft creation API\n- WhatsApp Business Cloud API connection, outbound messages and signed inbound webhook
 
 ## Phase 2 / provider integrations
 The product keeps paid AI disabled. The AI endpoint and UI have been removed so an OpenAI key or API credit is not required.
