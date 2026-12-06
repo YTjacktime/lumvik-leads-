@@ -1,0 +1,212 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { SupabaseClient, User } from "@supabase/supabase-js";
+import { Building2, MessageCircle, Send, Users, ClipboardCheck, ShieldCheck, RefreshCw, Plus, BarChart3, Clock3 } from "lucide-react";
+
+type Role = "founder"|"co_founder"|"manager"|"team_leader"|"assistant_team_leader"|"teammate";
+type Department = {id:string;name:string;description:string|null;fortnightly_reports_required:boolean;report_frequency_days:number};
+type CompanyMember = {user_id:string;email:string;company_role:Role;department_id:string|null;department_name:string|null;joined_at:string};
+type Report = {id:string;workspace_id:string;department_id:string|null;submitted_by:string;period_start:string;period_end:string;report_text:string;status:"pending"|"approved"|"denied";reviewed_by:string|null;reviewed_at:string|null;review_reason:string|null;remaining_work:string|null;created_at:string};
+type TeamMessage = {id:string;workspace_id:string;department_id:string|null;channel_type:"global"|"department";sender_id:string;message:string;created_at:string};
+type LeadSummary = {id:string;department_id:string|null;status:string;estimated_value:number};
+type Activity = {id:string;lead_id:string;kind:string;body:string;created_at:string;actor_id:string|null};
+
+const roleLabel:Record<Role,string>={founder:"Founder",co_founder:"Co-founder",manager:"Manager",team_leader:"Team Leader",assistant_team_leader:"Assistant Team Leader",teammate:"Teammate"};
+const dateText=(value:string)=>new Date(value).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
+const day=(d:Date)=>d.toISOString().slice(0,10);
+
+export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:string;user:User;supabase:SupabaseClient}){
+ const [members,setMembers]=useState<CompanyMember[]>([]);
+ const [departments,setDepartments]=useState<Department[]>([]);
+ const [reports,setReports]=useState<Report[]>([]);
+ const [messages,setMessages]=useState<TeamMessage[]>([]);
+ const [leads,setLeads]=useState<LeadSummary[]>([]);
+ const [activities,setActivities]=useState<Activity[]>([]);
+ const [role,setRole]=useState<Role>("teammate");
+ const [myDepartment,setMyDepartment]=useState<string|null>(null);
+ const [selectedDepartment,setSelectedDepartment]=useState("");
+ const [channel,setChannel]=useState<"global"|"department">("global");
+ const [message,setMessage]=useState("");
+ const [reportText,setReportText]=useState("");
+ const [concernText,setConcernText]=useState("");
+ const [departmentName,setDepartmentName]=useState("");
+ const [departmentDescription,setDepartmentDescription]=useState("");
+ const [assignUser,setAssignUser]=useState("");
+ const [assignDepartment,setAssignDepartment]=useState("");
+ const [assignRole,setAssignRole]=useState<Role>("teammate");
+ const [reviewDrafts,setReviewDrafts]=useState<Record<string,{reason:string;remaining:string}>>({});
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+
+ const isFounder=role==="founder"||role==="co_founder";
+ const isManager=isFounder||role==="manager";
+ const currentDepartment=selectedDepartment||myDepartment||"";
+
+ const load=useCallback(async()=>{
+  setError("");
+  const [mr,dr,rr,lr,ar]=await Promise.all([
+   supabase.rpc("list_company_members",{target_workspace:workspaceId}),
+   supabase.from("departments").select("id,name,description,fortnightly_reports_required,report_frequency_days").eq("workspace_id",workspaceId).order("name"),
+   supabase.from("department_reports").select("*").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(100),
+   supabase.from("leads").select("id,department_id,status,estimated_value").eq("workspace_id",workspaceId),
+   supabase.from("lead_activities").select("id,lead_id,kind,body,created_at,actor_id").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(100)
+  ]);
+  if(mr.error)throw mr.error;
+  if(dr.error)throw dr.error;
+  if(rr.error)throw rr.error;
+  if(lr.error)throw lr.error;
+  setMembers((mr.data||[]) as CompanyMember[]);
+  setDepartments((dr.data||[]) as Department[]);
+  setReports((rr.data||[]) as Report[]);
+  setLeads((lr.data||[]) as LeadSummary[]);
+  setActivities((ar.data||[]) as Activity[]);
+  const mine=(mr.data||[]).find((m:any)=>m.user_id===user.id) as CompanyMember|undefined;
+  if(mine){setRole(mine.company_role);setMyDepartment(mine.department_id);setSelectedDepartment(old=>old||mine.department_id||"");}
+  else setError("Your company role could not be loaded. Ask the Founder to check your workspace membership.");
+ },[supabase,workspaceId,user.id]);
+
+ const loadMessages=useCallback(async()=>{
+  let q=supabase.from("team_messages").select("*").eq("workspace_id",workspaceId).eq("channel_type",channel);
+  if(channel==="department"){
+   if(!currentDepartment){setMessages([]);return;}
+   q=q.eq("department_id",currentDepartment);
+  }
+  const {data,error:e}=await q.order("created_at",{ascending:false}).limit(100);
+  if(e){setError(e.message);return;}
+  setMessages(((data||[]) as TeamMessage[]).reverse());
+ },[supabase,workspaceId,channel,currentDepartment]);
+
+ useEffect(()=>{void load().catch(e=>setError(e.message||"Could not load team data."));},[load]);
+ useEffect(()=>{void loadMessages();},[loadMessages]);
+
+ const peopleById=useMemo(()=>new Map(members.map(m=>[m.user_id,m])),[members]);
+ const visibleActivities=useMemo(()=>{
+  if(isManager)return activities;
+  if(!myDepartment)return [];
+  const ids=new Set(members.filter(m=>m.department_id===myDepartment).map(m=>m.user_id));
+  return activities.filter(a=>a.actor_id&&ids.has(a.actor_id));
+ },[activities,members,isManager,myDepartment]);
+ const departmentLeads=useMemo(()=>leads.filter(l=>l.department_id===currentDepartment),[leads,currentDepartment]);
+ const openPipeline=departmentLeads.filter(l=>!["Won","Lost"].includes(l.status)).reduce((s,l)=>s+Number(l.estimated_value||0),0);
+ const pendingReports=reports.filter(r=>r.status==="pending");
+ const myReports=reports.filter(r=>r.submitted_by===user.id);
+ const selectedDept=departments.find(d=>d.id===currentDepartment);
+
+ async function createDepartment(e:FormEvent){
+  e.preventDefault();if(!departmentName.trim())return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {data,error:e}=await supabase.rpc("create_department",{target_workspace:workspaceId,department_name:departmentName.trim(),department_description:departmentDescription.trim()||null});
+   if(e)throw e;
+   setDepartmentName("");setDepartmentDescription("");await load();setSelectedDepartment(data);setNotice("Department created.");
+  }catch(e:any){setError(e.message||"Could not create department.");}finally{setBusy(false);}
+ }
+ async function assignMember(e:FormEvent){
+  e.preventDefault();if(!assignUser)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("assign_department_member",{target_workspace:workspaceId,target_user:assignUser,target_department:assignDepartment||null,target_role:assignRole});
+   if(e)throw e;
+   await load();setNotice("Company role and department updated.");
+  }catch(e:any){setError(e.message||"Could not update this member.");}finally{setBusy(false);}
+ }
+ async function setReporting(dept:Department,required:boolean){
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("set_department_reporting",{target_workspace:workspaceId,target_department:dept.id,required,frequency_days:14});
+   if(e)throw e;await load();setNotice(required?"Fortnightly reports enabled.":"Scheduled reports disabled.");
+  }catch(e:any){setError(e.message||"Could not update report settings.");}finally{setBusy(false);}
+ }
+ async function sendMessage(e:FormEvent){
+  e.preventDefault();if(!message.trim())return;
+  if(channel==="department"&&!currentDepartment){setError("Choose a department channel first.");return;}
+  setBusy(true);setError("");
+  try{
+   const {error:e}=await supabase.from("team_messages").insert({workspace_id:workspaceId,department_id:channel==="department"?currentDepartment:null,channel_type:channel,sender_id:user.id,message:message.trim()});
+   if(e)throw e;setMessage("");await loadMessages();
+  }catch(e:any){setError(e.message||"Could not send message.");}finally{setBusy(false);}
+ }
+ async function submitReport(e:FormEvent){
+  e.preventDefault();if(!reportText.trim()||!myDepartment){setError("You need to be assigned to a department before submitting a work report.");return;}
+  setBusy(true);setError("");setNotice("");
+  const end=new Date();const start=new Date();start.setDate(start.getDate()-13);
+  try{
+   const {error:e}=await supabase.from("department_reports").insert({workspace_id:workspaceId,department_id:myDepartment,submitted_by:user.id,period_start:day(start),period_end:day(end),report_text:reportText.trim(),status:"pending"});
+   if(e)throw e;setReportText("");await load();setNotice("Work report submitted to management.");
+  }catch(e:any){setError(e.message||"Could not submit report.");}finally{setBusy(false);}
+ }
+ async function raiseConcern(e:FormEvent){
+  e.preventDefault();if(!concernText.trim()||!myDepartment)return;
+  setBusy(true);setError("");setNotice("");
+  const end=new Date();const start=new Date();start.setDate(start.getDate()-13);
+  try{
+   const {error:e}=await supabase.from("department_reports").insert({workspace_id:workspaceId,department_id:myDepartment,submitted_by:user.id,period_start:day(start),period_end:day(end),report_text:"TEAMMATE PERFORMANCE CONCERN\n"+concernText.trim(),status:"pending"});
+   if(e)throw e;setConcernText("");await load();setNotice("Concern sent to management for review.");
+  }catch(e:any){setError(e.message||"Could not submit concern.");}finally{setBusy(false);}
+ }
+ async function reviewReport(report:Report,decision:"approved"|"denied"){
+  const draft=reviewDrafts[report.id]||{reason:"",remaining:""};
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("review_department_report",{target_report:report.id,decision,reason:draft.reason,remaining:draft.remaining});
+   if(e)throw e;await load();setNotice(decision==="approved"?"Report approved.":"Report returned with feedback.");
+  }catch(e:any){setError(e.message||"Could not review this report.");}finally{setBusy(false);}
+ }
+
+ const roleOptions:Role[]=["co_founder","manager","team_leader","assistant_team_leader","teammate"];
+ return <div className="team-center">
+  <div className="team-hero"><div><span className="team-eyebrow">COMPANY WORKSPACE</span><h2>People, departments &amp; communication</h2><p>Signed in as <strong>{roleLabel[role]}</strong>{myDepartment?" · "+(members.find(m=>m.user_id===user.id)?.department_name||"Department member"):" · Not assigned to a department"}</p></div><button className="button secondary" onClick={()=>void load()}><RefreshCw size={14}/> Refresh</button></div>
+  {error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}
+  <div className="team-stats">
+   <div className="team-stat"><Users size={17}/><span>People</span><strong>{members.length}</strong></div>
+   <div className="team-stat"><Building2 size={17}/><span>Departments</span><strong>{departments.length}</strong></div>
+   <div className="team-stat"><BarChart3 size={17}/><span>{selectedDept?.name||"Selected department"} pipeline</span><strong>₹{Math.round(openPipeline).toLocaleString("en-IN")}</strong></div>
+   <div className="team-stat"><ClipboardCheck size={17}/><span>Reports awaiting review</span><strong>{isManager?pendingReports.length:"—"}</strong></div>
+  </div>
+
+  <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">ORGANISATION</span><h3>Company hierarchy</h3><p>Founder and Co-founder control departments and role assignments. Each department has one Team Leader and one Assistant Team Leader.</p></div></div>
+   <div className="hierarchy-row">{(["founder","co_founder","manager","team_leader","assistant_team_leader","teammate"] as Role[]).map(r=><div className={"hierarchy-level "+(role===r?"current":"")} key={r}><span>{roleLabel[r]}</span><strong>{members.filter(m=>m.company_role===r).length}</strong></div>)}</div>
+   <div className="team-member-list">{members.map(m=><div className="team-member" key={m.user_id}><div className="team-avatar">{(m.email||"U").slice(0,1).toUpperCase()}</div><div className="team-member-main"><strong>{m.email||m.user_id}</strong><span>{m.department_name||"No department"} · Joined {new Date(m.joined_at).toLocaleDateString("en-IN")}</span></div><span className={"team-role role-"+m.company_role}>{roleLabel[m.company_role]}</span></div>)}</div>
+  </section>
+
+  {isFounder&&<section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">FOUNDER CONTROLS</span><h3>Departments &amp; assignments</h3><p>Create departments, then assign managers, leaders and teammates.</p></div></div>
+   <form className="team-form-grid" onSubmit={createDepartment}><label>Department name<input value={departmentName} onChange={e=>setDepartmentName(e.target.value)} placeholder="e.g. Sales" required/></label><label>Description<input value={departmentDescription} onChange={e=>setDepartmentDescription(e.target.value)} placeholder="What this department handles"/></label><button className="button primary" disabled={busy}><Plus size={14}/> Create department</button></form>
+   <form className="team-form-grid assignment-form" onSubmit={assignMember}><label>Workspace member<select value={assignUser} onChange={e=>setAssignUser(e.target.value)} required><option value="">Choose a person</option>{members.map(m=><option key={m.user_id} value={m.user_id}>{m.email} · {roleLabel[m.company_role]}</option>)}</select></label><label>Company role<select value={assignRole} onChange={e=>setAssignRole(e.target.value as Role)}>{roleOptions.map(r=><option key={r} value={r}>{roleLabel[r]}</option>)}</select></label><label>Department<select value={assignDepartment} onChange={e=>setAssignDepartment(e.target.value)}><option value="">No department</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><button className="button secondary" disabled={busy||!assignUser}>Save assignment</button></form>
+  </section>}
+
+  <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">DEPARTMENT VIEW</span><h3>Department performance</h3><p>{isManager?"Company-wide visibility across all departments.":"Your department's lead pipeline and activity."}</p></div><select className="team-select" value={currentDepartment} onChange={e=>setSelectedDepartment(e.target.value)}><option value="">Choose department</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
+   {selectedDept?<><div className="department-metrics"><div><span>Department</span><strong>{selectedDept.name}</strong></div><div><span>Total leads</span><strong>{departmentLeads.length}</strong></div><div><span>Open pipeline</span><strong>₹{Math.round(openPipeline).toLocaleString("en-IN")}</strong></div><div><span>Team members</span><strong>{members.filter(m=>m.department_id===selectedDept.id).length}</strong></div></div>
+   <div className="department-columns"><div><h4>Pipeline by stage</h4>{["New","Contacted","Qualified","Proposal Sent","Negotiation","Won","Lost"].map(stage=><div className="team-stage-row" key={stage}><span>{stage}</span><strong>{departmentLeads.filter(l=>l.status===stage).length}</strong><i><b style={{width:(departmentLeads.length?departmentLeads.filter(l=>l.status===stage).length/departmentLeads.length*100:0)+"%"}}/></i></div>)}</div><div><h4>Department members</h4>{members.filter(m=>m.department_id===selectedDept.id).map(m=><div className="compact-member" key={m.user_id}><span>{m.email}</span><strong>{roleLabel[m.company_role]}</strong></div>)}{isFounder&&<div className="report-setting"><label><input type="checkbox" checked={selectedDept.fortnightly_reports_required} onChange={e=>void setReporting(selectedDept,e.target.checked)}/> Require work reports every 14 days</label><small>Employees submit reports to management; managers can approve or return them with feedback.</small></div>}</div></div>
+   </>:<p className="team-empty">Select a department to see its pipeline and team.</p>}
+  </section>
+
+  <div className="team-two-col">
+   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">WORK REPORTS</span><h3>Fortnightly updates</h3><p>Submit the last 14 days of progress and remaining work.</p></div></div>
+    {myDepartment?<form className="team-report-form" onSubmit={submitReport}><textarea rows={4} value={reportText} onChange={e=>setReportText(e.target.value)} placeholder="What did you complete? What is in progress? What is blocked? What will you do next?" required/><button className="button primary" disabled={busy||!reportText.trim()}><Send size={14}/> Submit report</button></form>:<p className="team-empty">You need a department assignment to submit a report.</p>}
+    {myReports.slice(0,5).map(r=><div className="report-row" key={r.id}><div><strong>{r.period_start} – {r.period_end}</strong><p>{r.report_text}</p>{r.review_reason&&<small>Manager feedback: {r.review_reason}</small>}{r.remaining_work&&<small>Remaining work: {r.remaining_work}</small>}</div><span className={"report-status "+r.status}>{r.status}</span></div>)}
+   </section>
+   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">TEAM LEADER TO MANAGEMENT</span><h3>Raise a teammate concern</h3><p>Send a performance or support concern to the management review queue.</p></div></div>
+    {role==="team_leader"||role==="assistant_team_leader"?<form className="team-report-form" onSubmit={raiseConcern}><textarea rows={4} value={concernText} onChange={e=>setConcernText(e.target.value)} placeholder="Describe the teammate, issue, impact and support needed. Avoid sharing unnecessary personal details." required/><button className="button secondary" disabled={busy||!concernText.trim()}><ShieldCheck size={14}/> Send to management</button></form>:<p className="team-empty">This reporting channel is available to department leaders.</p>}
+   </section>
+  </div>
+
+  {isManager&&<section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">MANAGEMENT INBOX</span><h3>Reports requiring review <span className="team-count">{pendingReports.length}</span></h3><p>Founder, Co-founder and Managers can review. Decisions appear in the employee's report history.</p></div></div>
+   {pendingReports.map(r=><div className="review-card" key={r.id}><div className="review-card-head"><strong>{peopleById.get(r.submitted_by)?.email||"Team member"}</strong><span>{departments.find(d=>d.id===r.department_id)?.name||"No department"} · {dateText(r.created_at)}</span></div><p>{r.report_text}</p><div className="review-inputs"><input placeholder="Reason / feedback (required when denying)" value={reviewDrafts[r.id]?.reason||""} onChange={e=>setReviewDrafts(p=>({...p,[r.id]:{...p[r.id],reason:e.target.value}}))}/><input placeholder="Remaining work / next steps" value={reviewDrafts[r.id]?.remaining||""} onChange={e=>setReviewDrafts(p=>({...p,[r.id]:{...p[r.id],remaining:e.target.value}}))}/></div><div className="review-actions"><button className="button primary" disabled={busy} onClick={()=>void reviewReport(r,"approved")}>Approve</button><button className="button secondary" disabled={busy||!(reviewDrafts[r.id]?.reason||"").trim()} onClick={()=>void reviewReport(r,"denied")}>Return with feedback</button></div></div>)}
+   {pendingReports.length===0&&<p className="team-empty">No reports are waiting for review.</p>}
+  </section>}
+
+  <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">TEAM COMMUNICATION</span><h3>Company chat</h3><p>Global conversation for everyone, plus private department channels.</p></div><div className="chat-tabs"><button className={channel==="global"?"active":""} onClick={()=>setChannel("global")}>Global</button><button className={channel==="department"?"active":""} onClick={()=>setChannel("department")} disabled={!myDepartment&&!isManager}>Department</button></div></div>
+   {channel==="department"&&<div className="chat-department-select"><select className="team-select" value={currentDepartment} onChange={e=>setSelectedDepartment(e.target.value)}><option value="">Choose department</option>{departments.filter(d=>isManager||d.id===myDepartment).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><span>Private to this department, with management visibility.</span></div>}
+   <div className="team-chat-list">{messages.map(m=>{const person=peopleById.get(m.sender_id);return <article className={"team-chat-message "+(m.sender_id===user.id?"own":"")} key={m.id}><div className="team-chat-meta"><strong>{person?.email||"Workspace member"}</strong><span>{person?roleLabel[person.company_role]:"Member"}{person?.department_name?" · "+person.department_name:""} · {dateText(m.created_at)}</span></div><p>{m.message}</p></article>;})}{messages.length===0&&<p className="team-empty">No messages yet. Start the conversation.</p>}</div>
+   <form className="team-chat-compose" onSubmit={sendMessage}><input value={message} onChange={e=>setMessage(e.target.value)} placeholder={channel==="global"?"Message everyone…":"Message this department…"} maxLength={5000} required/><button className="button primary" disabled={busy||!message.trim()}><Send size={14}/> Send</button></form>
+  </section>
+
+  <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">ACTIVITY</span><h3>{isManager?"Company activity":"Department activity"}</h3><p>Recent lead updates visible to your role.</p></div></div>
+   {visibleActivities.slice(0,15).map(a=><div className="team-activity-row" key={a.id}><span className="activity-dot"/><div><strong>{peopleById.get(a.actor_id||"")?.email||"Team member"}</strong><p>{a.body}</p><small>{dateText(a.created_at)} · Lead {a.lead_id.slice(0,8)}</small></div></div>)}
+   {visibleActivities.length===0&&<p className="team-empty">No activity is available for this view yet.</p>}
+  </section>
+  <p className="team-footnote"><Clock3 size={13}/> Report decisions are shown here when refreshed. Automatic scheduled reminders and instant push notifications are not configured in this release.</p>
+ </div>;
+}
