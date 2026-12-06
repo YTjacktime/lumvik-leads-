@@ -6,8 +6,11 @@ export async function POST(request: Request) {
     const user = await authenticate(request), body = await request.json(), workspaceId = String(body.workspaceId || "");
     if (!workspaceId) return Response.json({ error: "Workspace is required." }, { status: 400 });
     await requireWorkspaceMember(user.id, workspaceId);
-    const clientId = process.env.GOOGLE_CLIENT_ID, redirect = process.env.GOOGLE_REDIRECT_URI, secret = process.env.INTEGRATION_STATE_SECRET;
-    if (!clientId || !redirect || !secret) throw new Error("Google OAuth environment variables are not configured yet.");
+    const clientId = process.env.GOOGLE_CLIENT_ID, secret = process.env.INTEGRATION_STATE_SECRET;
+    // Derive the redirect URI from the exact host receiving this request so the
+    // authorization request and callback token exchange cannot use different domains.
+    const redirect = new URL("/api/integrations/gmail/callback", request.url).toString();
+    if (!clientId || !secret) throw new Error("Google OAuth environment variables are not configured yet.");
     const payload = Buffer.from(JSON.stringify({ userId: user.id, workspaceId, nonce: randomBytes(16).toString("hex"), exp: Date.now() + 10 * 60 * 1000 })).toString("base64url");
     const signature = createHmac("sha256", secret).update(payload).digest("base64url");
     const state = payload + "." + signature;
