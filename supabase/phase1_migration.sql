@@ -27,7 +27,11 @@ create policy "members add lead activities" on public.lead_activities
   for insert with check (
     public.is_workspace_member(workspace_id)
     and actor_id = auth.uid()
-    and exists (select 1 from public.leads l where l.id = lead_id and l.workspace_id = workspace_id)
+    and exists (
+      select 1 from public.leads l
+      where l.id = lead_activities.lead_id
+        and l.workspace_id = lead_activities.workspace_id
+    )
   );
 
 create table if not exists public.workspace_invitations (
