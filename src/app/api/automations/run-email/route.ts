@@ -93,7 +93,7 @@ export async function POST(request: Request) {
       .select("id,name,company,email,phone,website,source,status,estimated_value,notes,created_at")
       .eq("workspace_id", workspaceId).in("id", leadIds);
     if (error) throw error;
-    const leadMap = new Map((leads || []).map((lead: LeadRow) => [lead.id, lead]));
+    const leadMap = new Map<string, LeadRow>((leads || []).map((lead: LeadRow) => [lead.id, lead] as [string, LeadRow]));
     const token = await getGmailAccessToken(workspaceId);
     const results: { leadId: string; name: string; email: string; status: "sent" | "skipped" | "failed"; reason?: string; messageId?: string }[] = [];
     for (const id of leadIds) {
