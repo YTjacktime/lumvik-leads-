@@ -179,7 +179,7 @@ export default function Home(){
 type FlowNodeType="trigger"|"condition"|"action"|"data";
 type FlowNode={id:string;type:FlowNodeType;title:string;detail:string;x:number;y:number;config:string;presetKey?:string;emailSubject?:string;emailBody?:string};
 type FlowEdge={id:string;from:string;to:string};
-type FlowPreset={key:string;type:FlowNodeType;title:string;detail:string;config:string;group:string};
+type FlowPreset={key:string;type:FlowNodeType;title:string;detail:string;config:string;group:string;emailSubject?:string;emailBody?:string};
 const flowPresets:FlowPreset[]=[
  {key:"lead-context",type:"data",group:"Lead data",title:"Lead profile data",detail:"Make the current lead's saved details available to later blocks",config:"Available fields: name, company, email, phone, website, source, status, value, notes, created date. Add this near the start of the flow."},
  {key:"lead-created",type:"trigger",group:"Triggers",title:"New lead created",detail:"A lead is added to the workspace",config:"Event: Lead created"},
