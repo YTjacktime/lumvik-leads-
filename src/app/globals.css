@@ -361,3 +361,7 @@
 .theme-dark .merge-help>strong,.theme-dark .email-recipient span{color:#aaa}
 .theme-dark .email-recipient small,.theme-dark .merge-help>p,.theme-dark .merge-help>small,.theme-dark .merge-row span{color:#aaa}
 @media(max-width:700px){.flow-page-tabs{padding:9px 10px}.flow-page-tabs button{flex-basis:32px}.email-block-config{gap:10px}}
+
+
+.optional-field{font-size:9px;font-weight:500;color:#888;margin-left:4px}
+.theme-dark .optional-field{color:#aaa}
