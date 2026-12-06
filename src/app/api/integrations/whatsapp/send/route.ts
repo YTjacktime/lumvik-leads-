@@ -1,5 +1,6 @@
 import { authenticate, decryptSecret, getAdmin, jsonError, requireWorkspaceMember } from "@/lib/integrations";
-export const runtime = "nodejs";\nconst graphVersion = process.env.META_GRAPH_API_VERSION || "v27.0";
+export const runtime = "nodejs";
+const graphVersion = process.env.META_GRAPH_API_VERSION || "v27.0";
 export async function POST(request: Request) {
   try {
     const user = await authenticate(request);
