@@ -1,6 +1,10 @@
 -- LUMVIK LEADS Phase 1 migration
 -- Run this once in Supabase SQL Editor after the original schema.sql.
 
+alter table public.leads drop constraint if exists leads_status_check;
+alter table public.leads add constraint leads_status_check
+  check (status in ('New','Contacted','Qualified','Proposal Sent','Negotiation','Won','Lost'));
+
 create table if not exists public.lead_activities (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
