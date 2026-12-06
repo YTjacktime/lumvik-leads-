@@ -5,7 +5,7 @@ export const maxDuration = 60;
 
 type LeadRow = {
   id: string; name: string; company: string | null; email: string | null;
-  phone: string | null; website: string | null; source: string | null;
+  phone: string | null; website: string | null; source: string | null; assigned_to?: string | null;
   status: string; estimated_value: number | string | null; notes: string | null;
   created_at: string;
 };
@@ -80,6 +80,7 @@ export async function POST(request: Request) {
     const leadIds = Array.isArray(body.leadIds) ? [...new Set(body.leadIds.map((id: unknown) => String(id)))].slice(0, 50) : [];
     const subjectTemplate = String(body.subject || "").trim();
     const messageTemplate = String(body.message || "").trim();
+    if (Array.isArray(body.leadIds) && body.leadIds.length > 50) return Response.json({ error: "Run up to 50 leads at a time." }, { status: 400 });
     if (!workspaceId || !leadIds.length || !subjectTemplate || !messageTemplate) {
       return Response.json({ error: "Choose leads and complete the email subject and message." }, { status: 400 });
     }
@@ -90,12 +91,12 @@ export async function POST(request: Request) {
     await requireWorkspaceMember(user.id, workspaceId);
     const admin = getAdmin();
     const { data: leads, error } = await admin.from("leads")
-      .select("id,name,company,email,phone,website,source,status,estimated_value,notes,created_at")
+      .select("id,name,company,email,phone,website,source,status,estimated_value,notes,created_at,assigned_to")
       .eq("workspace_id", workspaceId).in("id", leadIds);
     if (error) throw error;
     const leadMap = new Map<string, LeadRow>((leads || []).map((lead: LeadRow) => [lead.id, lead] as [string, LeadRow]));
     const token = await getGmailAccessToken(workspaceId);
-    const results: { leadId: string; name: string; email: string; status: "sent" | "skipped" | "failed"; reason?: string; messageId?: string }[] = [];
+    const results: { leadId: string; name: string; email: string; status: "sent" | "skipped" | "failed"; reason?: string; messageId?: string; missingFields?: string[] }[] = [];
     for (const id of leadIds) {
       const lead = leadMap.get(id);
       if (!lead) { results.push({ leadId: id, name: "Unknown lead", email: "", status: "skipped", reason: "Lead not found in this workspace." }); continue; }
@@ -107,9 +108,9 @@ export async function POST(request: Request) {
       if (!subject || !message.trim()) { results.push({ leadId: id, name: lead.name, email: lead.email, status: "skipped", reason: "Personalized subject or message was empty." }); continue; }
       try {
         const messageId = await sendGmailMessage(token, lead.email, subject, message);
-        results.push({ leadId: id, name: lead.name, email: lead.email, status: "sent", messageId });
+        results.push({ leadId: id, name: lead.name, email: lead.email, status: "sent", messageId, missingFields });
       } catch (sendError) {
-        results.push({ leadId: id, name: lead.name, email: lead.email, status: "failed", reason: sendError instanceof Error ? sendError.message : "Send failed." });
+        results.push({ leadId: id, name: lead.name, email: lead.email, status: "failed", reason: sendError instanceof Error ? sendError.message : "Send failed.", missingFields });
       }
     }
     return Response.json({
