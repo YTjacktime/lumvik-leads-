@@ -56,7 +56,8 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    supabase.from("departments").select("id,name,description,fortnightly_reports_required,report_frequency_days").eq("workspace_id",workspaceId).order("name"),
    supabase.from("department_reports").select("*").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(100),
    supabase.from("leads").select("id,department_id,status,estimated_value").eq("workspace_id",workspaceId),
-   supabase.from("lead_activities").select("id,lead_id,kind,body,created_at,actor_id").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(100)
+   supabase.from("lead_activities").select("id,lead_id,kind,body,created_at,actor_id").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(100),
+   supabase.from("department_lead_transfers").select("*").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(100)
   ]);
   if(mr.error)throw mr.error;
   if(dr.error)throw dr.error;
