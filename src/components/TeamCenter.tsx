@@ -67,7 +67,9 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   setDepartments((dr.data||[]) as Department[]);
   setReports((rr.data||[]) as Report[]);
   setLeads((lr.data||[]) as LeadSummary[]);
-  setActivities((ar.data||[]) as Activity[]);\n  if(tr.error)throw tr.error;\n  setTransfers((tr.data||[]) as LeadTransfer[]);
+  setActivities((ar.data||[]) as Activity[]);
+  if(tr.error)throw tr.error;
+  setTransfers((tr.data||[]) as LeadTransfer[]);
   const mine=(mr.data||[]).find((m:any)=>m.user_id===user.id) as CompanyMember|undefined;
   if(mine){setRole(mine.company_role);setMyDepartment(mine.department_id);setSelectedDepartment(old=>old||mine.department_id||"");}
   else setError("Your company role could not be loaded. Ask the Founder to check your workspace membership.");
