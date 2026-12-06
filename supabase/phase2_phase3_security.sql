@@ -4,6 +4,7 @@
 begin;
 alter table public.workspace_invitations add column if not exists expires_at timestamptz not null default (now() + interval '7 days');
 create index if not exists workspace_invitations_token_active_idx on public.workspace_invitations(token) where accepted_at is null;
+create or replace function public.is_workspace_member(target_workspace uuid) returns boolean language sql stable security definer set search_path = public, pg_temp as $ select exists (select 1 from public.workspace_members where workspace_id = target_workspace and user_id = auth.uid()); $;
 create or replace function public.is_workspace_admin(target_workspace uuid) returns boolean language sql stable security definer set search_path = public, pg_temp as $$ select exists (select 1 from public.workspace_members where workspace_id = target_workspace and user_id = auth.uid() and role in ('owner','admin')); $$;
 create or replace function public.is_workspace_owner(target_workspace uuid) returns boolean language sql stable security definer set search_path = public, pg_temp as $$ select exists (select 1 from public.workspace_members where workspace_id = target_workspace and user_id = auth.uid() and role = 'owner'); $$;
 revoke all on function public.is_workspace_member(uuid) from public, anon;\nrevoke all on function public.is_workspace_admin(uuid) from public, anon;
