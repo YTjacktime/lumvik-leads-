@@ -2,8 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { encryptSecret, getAdmin, requireWorkspaceMember } from "@/lib/integrations";
 export const runtime = "nodejs";
 export async function GET(request: Request) {
-  // Always return the user to the same deployment that received the OAuth callback.
-  // This avoids stale or mismatched APP_URL values sending users to a Vercel 404.
+  const callbackUrl = new URL("/api/integrations/gmail/callback", request.url).toString();
   const appUrl = new URL(request.url).origin;
   try {
     const url = new URL(request.url), code = url.searchParams.get("code"), state = url.searchParams.get("state"), secret = process.env.INTEGRATION_STATE_SECRET;
@@ -15,7 +14,7 @@ export async function GET(request: Request) {
     const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (decoded.exp < Date.now()) throw new Error("Google authorization expired. Please connect again.");
     await requireWorkspaceMember(decoded.userId, decoded.workspaceId);
-    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: process.env.GOOGLE_CLIENT_ID || "", client_secret: process.env.GOOGLE_CLIENT_SECRET || "", redirect_uri: process.env.GOOGLE_REDIRECT_URI || "", grant_type: "authorization_code" }) });
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: process.env.GOOGLE_CLIENT_ID || "", client_secret: process.env.GOOGLE_CLIENT_SECRET || "", redirect_uri: callbackUrl, grant_type: "authorization_code" }) });
     const tokens = await tokenResponse.json();
     if (!tokenResponse.ok) throw new Error(tokens.error_description || "Google token exchange failed.");
     const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: "Bearer " + tokens.access_token } });
