@@ -100,3 +100,22 @@
 .deal-card.touch-dragging{opacity:.28;transform:scale(.97);border-style:dashed}
 .kanban-column.touch-drop-target{border-color:#a99cff;background:linear-gradient(180deg,#211d3a,#10141c 55%);box-shadow:inset 0 0 0 1px #a99cff55,0 0 22px #8b7cff18}
 @media(max-width:720px){.kanban{grid-template-columns:repeat(7,minmax(178px,1fr));padding-bottom:16px}.deal-card{padding:10px}.drag-preview{width:190px}}
+
+/* AI Sales Assistant */
+.ai-assistant{margin:0 0 17px;padding:13px;background:linear-gradient(145deg,#201d35,#171b27);border:1px solid #3c355d;border-radius:9px}
+.ai-assistant-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ai-assistant-head h4{display:flex;align-items:center;gap:7px;margin:0;color:#d8d0ff;font:700 12px Manrope}
+.ai-assistant-head h4 svg{color:#aa9cff}
+.ai-assistant-head p{margin:5px 0 0;color:#8e91a5;font-size:9px}
+.ai-button{height:32px;white-space:nowrap;background:#322b50;border:1px solid #5b4e85;color:#d5ccff}
+.ai-button:disabled{opacity:.65;cursor:wait}
+.ai-error{margin-top:10px;padding:9px;border-radius:6px;background:#3b2028;color:#ffb4c0;font-size:10px}
+.ai-result{display:grid;gap:12px;margin-top:14px}
+.ai-result>div{padding-top:11px;border-top:1px solid #39334e}
+.ai-result span{display:block;color:#9e95cb;font-size:8px;font-weight:700;letter-spacing:1px}
+.ai-summary p,.ai-draft p{font-size:10px;line-height:1.65;color:#d2d5df;margin:6px 0 0;white-space:pre-wrap}
+.ai-priority strong{display:block;color:#e8e3ff;font-size:11px;margin-top:6px;line-height:1.5}
+.ai-next ol{margin:7px 0 0;padding-left:18px;color:#c5c8d3;font-size:10px;line-height:1.8}
+.ai-draft>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ai-copy{border:0;background:none;color:#b9adff;font-size:9px;cursor:pointer}
+@media(max-width:720px){.ai-assistant-head{align-items:flex-start;flex-direction:column}.ai-button{width:100%}}
