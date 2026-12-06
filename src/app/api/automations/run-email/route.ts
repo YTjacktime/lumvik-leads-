@@ -77,7 +77,8 @@ export async function POST(request: Request) {
     const user = await authenticate(request);
     const body = await request.json();
     const workspaceId = String(body.workspaceId || "");
-    const leadIds = Array.isArray(body.leadIds) ? [...new Set(body.leadIds.map((id: unknown) => String(id)))].slice(0, 50) : [];
+    const rawLeadIds: unknown[] = Array.isArray(body.leadIds) ? body.leadIds : [];
+    const leadIds: string[] = Array.from(new Set<string>(rawLeadIds.map((id: unknown) => String(id)))).slice(0, 50);
     const subjectTemplate = String(body.subject || "").trim();
     const messageTemplate = String(body.message || "").trim();
     if (Array.isArray(body.leadIds) && body.leadIds.length > 50) return Response.json({ error: "Run up to 50 leads at a time." }, { status: 400 });
