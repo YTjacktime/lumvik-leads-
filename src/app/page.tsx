@@ -61,10 +61,17 @@ export default function Home(){
  }
  useEffect(()=>{
   if(!supabase){setLoading(false);return;}
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    setUser(session?.user??null);
-   if(session?.user){window.setTimeout(()=>void loadWorkspace(session.user),0);}
-   else{setWorkspaceId(null);setLeads([]);setFollowUps([]);setMembers([]);setActivities([]);setLoading(false);}
+   if(event==="SIGNED_OUT"||!session?.user){
+    setWorkspaceId(null);setLeads([]);setFollowUps([]);setMembers([]);setActivities([]);setLoading(false);
+    return;
+   }
+   // Load only when a session is first restored or a user signs in.
+   // TOKEN_REFRESHED fires during normal API activity and must not reset the dashboard.
+   if(event==="INITIAL_SESSION"||event==="SIGNED_IN"){
+    window.setTimeout(()=>void loadWorkspace(session.user),0);
+   }
   });
   return()=>subscription.unsubscribe();
  },[]);
@@ -72,7 +79,24 @@ export default function Home(){
  async function logActivity(leadId:string,kind:string,body:string){if(!supabase||!workspaceId||!user)return;const {error:e}=await supabase.from("lead_activities").insert({workspace_id:workspaceId,lead_id:leadId,actor_id:user.id,kind,body});if(e)throw e;const {data}=await supabase.from("lead_activities").select("id,kind,body,created_at,actor_id").eq("lead_id",leadId).order("created_at",{ascending:false}).limit(30);setActivities(data||[]);}
  async function addLead(e:FormEvent){e.preventDefault();if(!supabase||!workspaceId||!user||!newLead.name.trim())return;setBusy(true);setError("");try{const {data,error:e2}=await supabase.from("leads").insert({workspace_id:workspaceId,created_by:user.id,name:newLead.name.trim(),company:newLead.company.trim()||null,email:newLead.email.trim()||null,phone:newLead.phone.trim()||null,source:newLead.source,status:"New",estimated_value:Number(newLead.value)||0}).select("*").single();if(e2)throw e2;const l:Lead={id:data.id,name:data.name,company:data.company||"",email:data.email||"",phone:data.phone||"",source:data.source,status:data.status,value:Number(data.estimated_value)||0,notes:data.notes||"",date:"Today",createdBy:user.id};setLeads(p=>[l,...p]);await logActivity(l.id,"created","Lead created");setShowAdd(false);setNewLead({name:"",company:"",email:"",phone:"",value:"",source:"Manual"});}catch(e:any){setError(e.message);}finally{setBusy(false);}}
  async function updateLead(patch:Partial<Lead>){if(!supabase||!selected)return;setBusy(true);setError("");try{const dbPatch:any={};if(patch.status)dbPatch.status=patch.status;if(patch.name!==undefined)dbPatch.name=patch.name;if(patch.company!==undefined)dbPatch.company=patch.company;if(patch.email!==undefined)dbPatch.email=patch.email;if(patch.phone!==undefined)dbPatch.phone=patch.phone;if(patch.value!==undefined)dbPatch.estimated_value=patch.value;if(patch.notes!==undefined)dbPatch.notes=patch.notes;dbPatch.updated_at=new Date().toISOString();const {error:e}=await supabase.from("leads").update(dbPatch).eq("id",selected.id);if(e)throw e;const next={...selected,...patch};setSelected(next);setLeads(p=>p.map(x=>x.id===selected.id?next:x));if(patch.status)await logActivity(selected.id,"status","Status changed to "+patch.status);else await logActivity(selected.id,"updated","Lead details updated");}catch(e:any){setError(e.message);}finally{setBusy(false);}}
- async function moveLead(id:string,status:Status){const l=leads.find(x=>x.id===id);if(!l||l.status===status)return;const {error:e}=await supabase!.from("leads").update({status,updated_at:new Date().toISOString()}).eq("id",id);if(e){setError(e.message);return;}setLeads(p=>p.map(x=>x.id===id?{...x,status}:x));if(selected?.id===id)setSelected({...selected,status});try{await logActivity(id,"status","Status changed to "+status);}catch(e:any){setError(e.message);}}
+ async function moveLead(id:string,status:Status){
+  const lead=leads.find(x=>x.id===id);
+  if(!supabase||!lead||lead.status===status)return;
+  setError("");setNotice("");
+  // Update the UI immediately; roll back if the database rejects the move.
+  setLeads(p=>p.map(x=>x.id===id?{...x,status}:x));
+  if(selected?.id===id)setSelected({...selected,status});
+  const {error:e}=await supabase.from("leads").update({status,updated_at:new Date().toISOString()}).eq("id",id);
+  if(e){
+   setLeads(p=>p.map(x=>x.id===id?{...x,status:lead.status}:x));
+   if(selected?.id===id)setSelected({...selected,status:lead.status});
+   setError("Couldn't move this lead: "+e.message);
+   return;
+  }
+  // Activity history is secondary: its failure must not undo or interrupt a successful move.
+  try{await logActivity(id,"status","Status changed to "+status);}
+  catch(e:any){setNotice("Stage updated. Activity history couldn't be refreshed: "+(e?.message||"unknown error"));}
+ }
  async function addFollowUp(e:FormEvent){e.preventDefault();if(!supabase||!workspaceId||!user)return;setBusy(true);try{const {data,error:e2}=await supabase.from("follow_ups").insert({workspace_id:workspaceId,lead_id:followForm.lead_id,title:followForm.title,due_at:new Date(followForm.due_at).toISOString(),assigned_to:user.id}).select("*").single();if(e2)throw e2;setFollowUps(p=>[...p,data].sort((a,b)=>a.due_at.localeCompare(b.due_at)));await logActivity(followForm.lead_id,"follow_up","Follow-up scheduled: "+followForm.title);setShowFollowUp(false);setFollowForm({lead_id:"",title:"",due_at:""});}catch(e:any){setError(e.message);}finally{setBusy(false);}}
  async function toggleFollowUp(f:FollowUp){const completed=f.completed_at?null:new Date().toISOString();const {error:e}=await supabase!.from("follow_ups").update({completed_at:completed}).eq("id",f.id);if(e){setError(e.message);return;}setFollowUps(p=>p.map(x=>x.id===f.id?{...x,completed_at:completed}:x));}
  async function inviteMember(e:FormEvent){e.preventDefault();if(!supabase||!workspaceId)return;setBusy(true);setError("");try{const {data,error:e2}=await supabase.rpc("create_workspace_invitation",{target_workspace:workspaceId,target_email:inviteEmail,target_role:inviteRole});if(e2)throw e2;const link=window.location.origin+"/?invite="+data;setInviteLink(link);await navigator.clipboard?.writeText(link);setInviteEmail("");}catch(e:any){setError(e.message);}finally{setBusy(false);}}
