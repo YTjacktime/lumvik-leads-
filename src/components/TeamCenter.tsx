@@ -11,6 +11,7 @@ type Report = {id:string;workspace_id:string;department_id:string|null;submitted
 type TeamMessage = {id:string;workspace_id:string;department_id:string|null;channel_type:"global"|"department";sender_id:string;message:string;created_at:string};
 type LeadSummary = {id:string;department_id:string|null;status:string;estimated_value:number};
 type Activity = {id:string;lead_id:string;kind:string;body:string;created_at:string;actor_id:string|null};
+type LeadTransfer = {id:string;workspace_id:string;lead_id:string;source_department_id:string;target_department_id:string;requested_by:string;status:"pending"|"accepted"|"declined";reviewed_by:string|null;reviewed_at:string|null;decision_note:string|null;created_at:string};
 
 const roleLabel:Record<Role,string>={founder:"Founder",co_founder:"Co-founder",manager:"Manager",team_leader:"Team Leader",assistant_team_leader:"Assistant Team Leader",teammate:"Teammate"};
 const dateText=(value:string)=>new Date(value).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
@@ -23,6 +24,10 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  const [messages,setMessages]=useState<TeamMessage[]>([]);
  const [leads,setLeads]=useState<LeadSummary[]>([]);
  const [activities,setActivities]=useState<Activity[]>([]);
+ const [transfers,setTransfers]=useState<LeadTransfer[]>([]);
+ const [transferLead,setTransferLead]=useState("");
+ const [transferDepartment,setTransferDepartment]=useState("");
+ const [transferNote,setTransferNote]=useState("");
  const [role,setRole]=useState<Role>("teammate");
  const [myDepartment,setMyDepartment]=useState<string|null>(null);
  const [selectedDepartment,setSelectedDepartment]=useState("");
@@ -46,7 +51,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
 
  const load=useCallback(async()=>{
   setError("");
-  const [mr,dr,rr,lr,ar]=await Promise.all([
+  const [mr,dr,rr,lr,ar,tr]=await Promise.all([
    supabase.rpc("list_company_members",{target_workspace:workspaceId}),
    supabase.from("departments").select("id,name,description,fortnightly_reports_required,report_frequency_days").eq("workspace_id",workspaceId).order("name"),
    supabase.from("department_reports").select("*").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(100),
@@ -61,7 +66,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   setDepartments((dr.data||[]) as Department[]);
   setReports((rr.data||[]) as Report[]);
   setLeads((lr.data||[]) as LeadSummary[]);
-  setActivities((ar.data||[]) as Activity[]);
+  setActivities((ar.data||[]) as Activity[]);\n  if(tr.error)throw tr.error;\n  setTransfers((tr.data||[]) as LeadTransfer[]);
   const mine=(mr.data||[]).find((m:any)=>m.user_id===user.id) as CompanyMember|undefined;
   if(mine){setRole(mine.company_role);setMyDepartment(mine.department_id);setSelectedDepartment(old=>old||mine.department_id||"");}
   else setError("Your company role could not be loaded. Ask the Founder to check your workspace membership.");
@@ -111,6 +116,21 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    if(e)throw e;
    await load();setNotice("Company role and department updated.");
   }catch(e:any){setError(e.message||"Could not update this member.");}finally{setBusy(false);}
+ }
+ async function requestLeadTransfer(e:FormEvent){
+  e.preventDefault();if(!transferLead||!transferDepartment||!myDepartment){setError("Choose a lead and destination department.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("request_department_lead_transfer",{target_workspace:workspaceId,target_lead:transferLead,target_department:transferDepartment,request_note:transferNote.trim()||null});
+   if(e)throw e;setTransferLead("");setTransferNote("");await load();setNotice("Transfer request sent. The receiving Team Leader must accept it before the lead moves.");
+  }catch(e:any){setError(e.message||"Could not request this transfer.");}finally{setBusy(false);}
+ }
+ async function decideLeadTransfer(item:LeadTransfer,decision:"accepted"|"declined"){
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("decide_department_lead_transfer",{target_transfer:item.id,decision});
+   if(e)throw e;await load();setNotice(decision==="accepted"?"Lead transferred to your department.":"Transfer request declined.");
+  }catch(e:any){setError(e.message||"Could not process this transfer.");}finally{setBusy(false);}
  }
  async function setReporting(dept:Department,required:boolean){
   setBusy(true);setError("");setNotice("");
@@ -176,6 +196,16 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    <form className="team-form-grid" onSubmit={createDepartment}><label>Department name<input value={departmentName} onChange={e=>setDepartmentName(e.target.value)} placeholder="e.g. Sales" required/></label><label>Description<input value={departmentDescription} onChange={e=>setDepartmentDescription(e.target.value)} placeholder="What this department handles"/></label><button className="button primary" disabled={busy}><Plus size={14}/> Create department</button></form>
    <form className="team-form-grid assignment-form" onSubmit={assignMember}><label>Workspace member<select value={assignUser} onChange={e=>setAssignUser(e.target.value)} required><option value="">Choose a person</option>{members.map(m=><option key={m.user_id} value={m.user_id}>{m.email} · {roleLabel[m.company_role]}</option>)}</select></label><label>Company role<select value={assignRole} onChange={e=>setAssignRole(e.target.value as Role)}>{roleOptions.map(r=><option key={r} value={r}>{roleLabel[r]}</option>)}</select></label><label>Department<select value={assignDepartment} onChange={e=>setAssignDepartment(e.target.value)}><option value="">No department</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><button className="button secondary" disabled={busy||!assignUser}>Save assignment</button></form>
   </section>}
+
+  <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">LEAD TRANSFERS</span><h3>Department transfer requests</h3><p>A lead remains in its current department until the receiving department's Team Leader accepts the request.</p></div></div>
+   {(role==="team_leader"||role==="assistant_team_leader")&&myDepartment&&<form className="team-form-grid" onSubmit={requestLeadTransfer}>
+    <label>Lead to transfer<select value={transferLead} onChange={e=>setTransferLead(e.target.value)} required><option value="">Choose a lead</option>{leads.filter(l=>l.department_id===myDepartment).map(l=><option key={l.id} value={l.id}>Lead · {l.id.slice(0,8)} · {l.status}</option>)}</select></label>
+    <label>Destination department<select value={transferDepartment} onChange={e=>setTransferDepartment(e.target.value)} required><option value="">Choose department</option>{departments.filter(d=>d.id!==myDepartment).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+    <label>Note (optional)<input value={transferNote} onChange={e=>setTransferNote(e.target.value)} placeholder="Why does this lead need to move?"/></label>
+    <button className="button primary" disabled={busy||!transferLead||!transferDepartment}>Request transfer</button>
+   </form>}
+   <div className="review-list">{transfers.map(t=>{const lead=leads.find(l=>l.id===t.lead_id);const source=departments.find(d=>d.id===t.source_department_id);const target=departments.find(d=>d.id===t.target_department_id);const canDecide=role==="team_leader"&&myDepartment===t.target_department_id&&t.status==="pending";const mine=t.source_department_id===myDepartment;return <article className="review-card" key={t.id}><div className="review-card-head"><strong>Lead {t.lead_id.slice(0,8)} · {source?.name||"Source"} → {target?.name||"Destination"}</strong><span className={"report-status "+(t.status==="declined"?"denied":t.status)}>{t.status}</span></div><p>{t.decision_note||"No note provided."}</p><small>{mine?"Requested by your department":"Incoming transfer request"} · {dateText(t.created_at)}</small>{canDecide&&<div className="review-actions"><button className="button primary" disabled={busy||!lead} onClick={()=>void decideLeadTransfer(t,"accepted")}>Accept &amp; transfer lead</button><button className="button secondary" disabled={busy} onClick={()=>void decideLeadTransfer(t,"declined")}>Decline</button></div>}</article>;})}{transfers.length===0&&<p className="team-empty">No lead transfer requests yet.</p>}</div>
+  </section>
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">DEPARTMENT VIEW</span><h3>Department performance</h3><p>{isManager?"Company-wide visibility across all departments.":"Your department's lead pipeline and activity."}</p></div><select className="team-select" value={currentDepartment} onChange={e=>setSelectedDepartment(e.target.value)}><option value="">Choose department</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
    {selectedDept?<><div className="department-metrics"><div><span>Department</span><strong>{selectedDept.name}</strong></div><div><span>Total leads</span><strong>{departmentLeads.length}</strong></div><div><span>Open pipeline</span><strong>₹{Math.round(openPipeline).toLocaleString("en-IN")}</strong></div><div><span>Team members</span><strong>{members.filter(m=>m.department_id===selectedDept.id).length}</strong></div></div>
