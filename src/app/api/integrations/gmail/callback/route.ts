@@ -2,7 +2,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { encryptSecret, getAdmin, requireWorkspaceMember } from "@/lib/integrations";
 export const runtime = "nodejs";
 export async function GET(request: Request) {
-  const appUrl = process.env.APP_URL || new URL(request.url).origin;
+  // Always return the user to the same deployment that received the OAuth callback.
+  // This avoids stale or mismatched APP_URL values sending users to a Vercel 404.
+  const appUrl = new URL(request.url).origin;
   try {
     const url = new URL(request.url), code = url.searchParams.get("code"), state = url.searchParams.get("state"), secret = process.env.INTEGRATION_STATE_SECRET;
     if (!code || !state || !secret) throw new Error("Google authorization was incomplete.");
