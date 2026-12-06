@@ -11,7 +11,8 @@ export async function GET(request: Request) {
     const a = Buffer.from(signature || ""), b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw new Error("Google authorization state is invalid.");
     const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (decoded.exp < Date.now()) throw new Error("Google authorization expired. Please connect again.");\n    await requireWorkspaceMember(decoded.userId, decoded.workspaceId);
+    if (decoded.exp < Date.now()) throw new Error("Google authorization expired. Please connect again.");
+    await requireWorkspaceMember(decoded.userId, decoded.workspaceId);
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: process.env.GOOGLE_CLIENT_ID || "", client_secret: process.env.GOOGLE_CLIENT_SECRET || "", redirect_uri: process.env.GOOGLE_REDIRECT_URI || "", grant_type: "authorization_code" }) });
     const tokens = await tokenResponse.json();
     if (!tokenResponse.ok) throw new Error(tokens.error_description || "Google token exchange failed.");
