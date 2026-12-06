@@ -112,3 +112,26 @@
 .quick-template-actions button{border:1px solid #394253;border-radius:7px;background:#202735;color:#d8dce5;padding:8px 10px;font-size:9px;cursor:pointer;transition:background .15s,border-color .15s}
 .quick-template-actions button:hover{background:#2b3042;border-color:#8275d5}
 @media(max-width:720px){.quick-template-actions{display:grid;grid-template-columns:1fr}.quick-template-actions button{text-align:left;padding:11px}}
+
+/* Gmail and WhatsApp integrations */
+.integrations-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.integration-card{display:grid;gap:15px;min-width:0}
+.integration-card-head{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.integration-card-head>div:nth-child(2){flex:1;min-width:120px}
+.integration-card-head h2{font:700 15px Manrope;margin:0 0 4px}
+.integration-card-head p{font-size:10px;color:#858c9b;margin:0}
+.integration-icon{height:40px;width:40px;display:grid;place-items:center;border-radius:11px}
+.gmail-icon{background:#382c2b;color:#ffb6a8}.whatsapp-icon{background:#1c3d31;color:#79dfaa}
+.integration-state{font-size:9px;border:1px solid #3b414e;color:#9ca4b3;border-radius:20px;padding:5px 8px}
+.integration-state.is-connected{color:#8ce0ba;background:#19352d;border-color:#285b4b}
+.integration-card ul{padding-left:17px;margin:0;display:grid;gap:8px;color:#a6adbb;font-size:10px;line-height:1.5}
+.integration-card li::marker{color:#a99dff}
+.integration-account{margin:0;color:#86dcb5;font-size:10px}
+.integration-form{display:grid;gap:10px}
+.integration-form label{display:grid;gap:6px;color:#c5cad4;font-size:10px;font-weight:600}
+.integration-form label span{font-weight:400;color:#7e8798}
+.integration-form input{width:100%;height:37px;border-radius:7px;border:1px solid #343b49;background:#0f131b;color:#f3f4f6;padding:0 10px;outline:0;font-size:10px}
+.integration-form input:focus{border-color:#9485ff;box-shadow:0 0 0 3px #9485ff20}
+.integration-hint{margin:0;color:#858c9b;font-size:9px;line-height:1.6;overflow-wrap:anywhere}
+.integration-hint code{color:#c7bdff;overflow-wrap:anywhere}
+@media(max-width:900px){.integrations-grid{grid-template-columns:1fr}}
