@@ -135,3 +135,21 @@
 .integration-hint{margin:0;color:#858c9b;font-size:9px;line-height:1.6;overflow-wrap:anywhere}
 .integration-hint code{color:#c7bdff;overflow-wrap:anywhere}
 @media(max-width:900px){.integrations-grid{grid-template-columns:1fr}}
+
+.channel-panel{border:1px solid #2b3140;background:#10141c;border-radius:9px;padding:12px;display:grid;gap:10px}
+.channel-heading{display:flex;align-items:center;gap:8px;color:#b9b0ff}
+.channel-heading strong{font:700 11px Manrope;color:#e7e9ef}
+.channel-heading span{margin-left:auto;font-size:9px;color:#8d96a6}
+.channel-muted{font-size:9px;line-height:1.6;color:#858c9b;margin:0}
+.channel-message-list,.whatsapp-thread{display:grid;gap:8px;max-height:220px;overflow:auto}
+.gmail-message{padding:9px;border:1px solid #292f3b;background:#151a24;border-radius:7px;display:grid;gap:5px}
+.gmail-message strong{font-size:10px;color:#e5e7ed}.gmail-message span{font-size:8px;color:#8992a2}.gmail-message p{font-size:9px;line-height:1.5;color:#aeb4c1;margin:0;white-space:normal}
+.channel-compose{display:grid;gap:7px}
+.channel-compose input,.channel-compose textarea{width:100%;resize:vertical;border:1px solid #343b49;background:#0d1118;color:#f3f4f6;border-radius:7px;padding:9px;font:10px 'DM Sans',sans-serif;outline:0}
+.channel-compose input:focus,.channel-compose textarea:focus{border-color:#9485ff}
+.channel-compose .button{justify-self:start}
+.whatsapp-bubble{max-width:88%;padding:9px 11px;border-radius:10px;display:grid;gap:5px}
+.whatsapp-bubble.inbound{justify-self:start;background:#1a202b;border:1px solid #303747}
+.whatsapp-bubble.outbound{justify-self:end;background:#20392f;border:1px solid #315a48}
+.whatsapp-bubble p{font-size:10px;line-height:1.5;color:#e6e9ee;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.whatsapp-bubble time{font-size:8px;color:#8e9a9b;text-align:right}
