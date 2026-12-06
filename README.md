@@ -7,7 +7,8 @@ A multi-tenant lead management workspace built with Next.js 15, TypeScript, Reac
 - Seven-stage sales pipeline with mouse, touch and iPad-friendly movement
 - Lead profiles, editable details, internal notes and activity history
 - Follow-up tasks with due dates, completion and overdue indicators
-- Workspace invitations and member directory
+- Secure, single-use workspace invitation links with expiry, revocation and status tracking
+- Protected company roles, confirmed role changes, Founder recovery and member directory
 - Dashboard metrics, stage breakdown and CSV export
 - Free, copy-ready follow-up message templates (no AI API required)\n- Gmail OAuth connection, recent-message API and Gmail draft creation API\n- WhatsApp Business Cloud API connection, outbound messages and signed inbound webhook
 
@@ -25,10 +26,17 @@ Do not paste provider secrets into client-side code or commit them to GitHub. Us
 1. Create a Supabase project.
 2. Run `supabase/schema.sql`.
 3. Run `supabase/phase1_migration.sql`.
-4. Run `supabase/phase2_phase3_security.sql` in the Supabase SQL Editor to harden workspace roles and policies.
-5. Configure Supabase Auth email settings as appropriate for your deployment.
+4. Run `supabase/phase2_phase3_security.sql`.
+5. Run `supabase/company_hierarchy_migration.sql`.
+6. Run `supabase/company_hierarchy_visibility_migration.sql`.
+7. Run `supabase/department_lead_transfers_migration.sql`.
+8. Run `supabase/display_names_migration.sql`.
+9. Run `supabase/integrations_migration.sql`.
+10. Run `supabase/optional_lead_website_migration.sql`.
+11. Run `supabase/founder_roles_invitations_migration.sql` last. It hashes and removes stored plaintext invite tokens, protects role assignment, adds secure invitation RPCs, and installs restricted Founder recovery.
+12. Configure Supabase Auth email confirmation as appropriate for your deployment.
 
-The security migration is a separate step and must be run in Supabase; pushing it to GitHub does not execute it automatically.
+The security and Founder recovery migrations must be run in Supabase; pushing them to GitHub does not execute them automatically. After running the migration, sign in with the confirmed `madhujana2009@gmail.com` account to attempt recovery. Recovery changes only an existing membership in a workspace owned by that account; if no single match exists, it stops without creating or changing a workspace.
 
 ## Environment
 Copy `.env.example` to `.env.local` and set:

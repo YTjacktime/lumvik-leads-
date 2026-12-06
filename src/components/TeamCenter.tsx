@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { SupabaseClient, User } from "@supabase/supabase-js";
-import { Building2, MessageCircle, Send, Users, ClipboardCheck, ShieldCheck, RefreshCw, Plus, BarChart3, Clock3 } from "lucide-react";
+import { Building2, MessageCircle, Send, Users, ClipboardCheck, ShieldCheck, RefreshCw, Plus, BarChart3, Clock3, Copy, X } from "lucide-react";
 
 type Role = "founder"|"co_founder"|"manager"|"team_leader"|"assistant_team_leader"|"teammate";
 type Department = {id:string;name:string;description:string|null;fortnightly_reports_required:boolean;report_frequency_days:number};
@@ -12,6 +12,7 @@ type TeamMessage = {id:string;workspace_id:string;department_id:string|null;chan
 type LeadSummary = {id:string;department_id:string|null;status:string;estimated_value:number};
 type Activity = {id:string;lead_id:string;kind:string;body:string;created_at:string;actor_id:string|null};
 type LeadTransfer = {id:string;workspace_id:string;lead_id:string;source_department_id:string;target_department_id:string;requested_by:string;status:"pending"|"accepted"|"declined";reviewed_by:string|null;reviewed_at:string|null;decision_note:string|null;created_at:string};
+type Invitation = {id:string;email:string|null;company_role:Role;department_id:string|null;department_name:string|null;created_at:string;expires_at:string;status:"Pending"|"Accepted"|"Expired"|"Revoked"};
 
 const roleLabel:Record<Role,string>={founder:"Founder",co_founder:"Co-founder",manager:"Manager",team_leader:"Team Leader",assistant_team_leader:"Assistant Team Leader",teammate:"Teammate"};
 const dateText=(value:string)=>new Date(value).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
@@ -40,6 +41,13 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  const [assignUser,setAssignUser]=useState("");
  const [assignDepartment,setAssignDepartment]=useState("");
  const [assignRole,setAssignRole]=useState<Role>("teammate");
+ const [pendingRoleChange,setPendingRoleChange]=useState<{userId:string;role:Role;departmentId:string}|null>(null);
+ const [invitations,setInvitations]=useState<Invitation[]>([]);
+ const [inviteEmail,setInviteEmail]=useState("");
+ const [inviteRole,setInviteRole]=useState<Role>("teammate");
+ const [inviteDepartment,setInviteDepartment]=useState("");
+ const [inviteExpiry,setInviteExpiry]=useState(7);
+ const [inviteLink,setInviteLink]=useState("");
  const [reviewDrafts,setReviewDrafts]=useState<Record<string,{reason:string;remaining:string}>>({});
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
@@ -71,8 +79,13 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   if(tr.error)throw tr.error;
   setTransfers((tr.data||[]) as LeadTransfer[]);
   const mine=(mr.data||[]).find((m:any)=>m.user_id===user.id) as CompanyMember|undefined;
-  if(mine){setRole(mine.company_role);setMyDepartment(mine.department_id);setSelectedDepartment(old=>old||mine.department_id||"");}
-  else setError("Your company role could not be loaded. Ask the Founder to check your workspace membership.");
+  if(mine){setRole(mine.company_role);setMyDepartment(mine.department_id);setSelectedDepartment(old=>old||mine.department_id||"");setInviteDepartment(old=>old||mine.department_id||"");}
+  else {setInvitations([]);setError("Your company role could not be loaded. Ask the Founder to check your workspace membership.");}
+  if(mine&&["founder","co_founder","manager","team_leader","assistant_team_leader"].includes(mine.company_role)){
+   const ir=await supabase.rpc("list_workspace_invitations",{target_workspace:workspaceId});
+   if(ir.error)throw ir.error;
+   setInvitations((ir.data||[]) as Invitation[]);
+  }else setInvitations([]);
  },[supabase,workspaceId,user.id]);
 
  const loadMessages=useCallback(async()=>{
@@ -113,12 +126,39 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  }
  async function assignMember(e:FormEvent){
   e.preventDefault();if(!assignUser)return;
+  setPendingRoleChange({userId:assignUser,role:assignRole,departmentId:assignDepartment||""});
+ }
+ async function confirmRoleChange(){
+  if(!pendingRoleChange)return;
   setBusy(true);setError("");setNotice("");
   try{
-   const {error:e}=await supabase.rpc("assign_department_member",{target_workspace:workspaceId,target_user:assignUser,target_department:assignDepartment||null,target_role:assignRole});
+   const {error:e}=await supabase.rpc("assign_department_member",{target_workspace:workspaceId,target_user:pendingRoleChange.userId,target_department:pendingRoleChange.departmentId||null,target_role:pendingRoleChange.role});
    if(e)throw e;
-   await load();setNotice("Company role and department updated.");
+   setPendingRoleChange(null);await load();setNotice("Role change saved.");
   }catch(e:any){setError(e.message||"Could not update this member.");}finally{setBusy(false);}
+ }
+ async function createInvitation(e:FormEvent){
+  e.preventDefault();setBusy(true);setError("");setNotice("");
+  try{
+   const {data,error:e}=await supabase.rpc("create_workspace_invitation",{target_workspace:workspaceId,target_email:inviteEmail.trim()||null,target_role:inviteRole,target_department:inviteDepartment||null,expiry_days:inviteExpiry});
+   if(e)throw e;
+   const link=window.location.origin+"/?invite="+encodeURIComponent(String(data));
+   setInviteLink(link);
+   try{await navigator.clipboard.writeText(link);setNotice("Invitation link copied. Share it with the invited person.");}
+   catch{setNotice("Invitation created. Copy the link below to share it.");}
+   setInviteEmail("");
+   const {data:rows,error:loadError}=await supabase.rpc("list_workspace_invitations",{target_workspace:workspaceId});
+   if(loadError)throw loadError;setInvitations((rows||[]) as Invitation[]);
+  }catch(e:any){setError(e.message||"Could not create an invitation.");}finally{setBusy(false);}
+ }
+ async function revokeInvitation(id:string){
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("revoke_workspace_invitation",{target_invitation:id});
+   if(e)throw e;
+   const {data:rows,error:loadError}=await supabase.rpc("list_workspace_invitations",{target_workspace:workspaceId});
+   if(loadError)throw loadError;setInvitations((rows||[]) as Invitation[]);setNotice("Invitation revoked.");
+  }catch(e:any){setError(e.message||"Could not revoke this invitation.");}finally{setBusy(false);}
  }
  async function requestLeadTransfer(e:FormEvent){
   e.preventDefault();if(!transferLead||!transferDepartment||!myDepartment){setError("Choose a lead and destination department.");return;}
@@ -179,7 +219,9 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  }
 
  useEffect(()=>{const timer=window.setInterval(()=>{void load().catch(()=>{});void loadMessages();},20000);return()=>window.clearInterval(timer);},[load,loadMessages]);
- const roleOptions:Role[]=["co_founder","manager","team_leader","assistant_team_leader","teammate"];
+ const roleOptions:Role[]=role==="founder"?["co_founder","manager","team_leader","assistant_team_leader","teammate"]:["manager","team_leader","assistant_team_leader","teammate"];
+ const invitationRoles:Role[]=role==="founder"||role==="co_founder"?["co_founder","manager","team_leader","assistant_team_leader","teammate"]:role==="manager"?["team_leader","assistant_team_leader","teammate"]:role==="team_leader"||role==="assistant_team_leader"?["teammate"]:[];
+ const canInvite=invitationRoles.length>0;
  return <div className="team-center">
   <div className="team-hero"><div><span className="team-eyebrow">COMPANY WORKSPACE</span><h2>People, departments &amp; communication</h2><p>Signed in as <strong>{roleLabel[role]}</strong>{myDepartment?" · "+(members.find(m=>m.user_id===user.id)?.department_name||"Department member"):" · Not assigned to a department"}</p></div><button className="button secondary" onClick={()=>void load()}><RefreshCw size={14}/> Refresh</button></div>
   {error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}
@@ -198,6 +240,18 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   {isFounder&&<section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">FOUNDER CONTROLS</span><h3>Departments &amp; assignments</h3><p>Create departments, then assign managers, leaders and teammates.</p></div></div>
    <form className="team-form-grid" onSubmit={createDepartment}><label>Department name<input value={departmentName} onChange={e=>setDepartmentName(e.target.value)} placeholder="e.g. Sales" required/></label><label>Description<input value={departmentDescription} onChange={e=>setDepartmentDescription(e.target.value)} placeholder="What this department handles"/></label><button className="button primary" disabled={busy}><Plus size={14}/> Create department</button></form>
    <form className="team-form-grid assignment-form" onSubmit={assignMember}><label>Workspace member<select value={assignUser} onChange={e=>setAssignUser(e.target.value)} required><option value="">Choose a person</option>{members.map(m=><option key={m.user_id} value={m.user_id}>{m.email} · {roleLabel[m.company_role]}</option>)}</select></label><label>Company role<select value={assignRole} onChange={e=>setAssignRole(e.target.value as Role)}>{roleOptions.map(r=><option key={r} value={r}>{roleLabel[r]}</option>)}</select></label><label>Department<select value={assignDepartment} onChange={e=>setAssignDepartment(e.target.value)}><option value="">No department</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><button className="button secondary" disabled={busy||!assignUser}>Save assignment</button></form>
+  </section>}
+
+  {canInvite&&<section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">WORKSPACE INVITATIONS</span><h3>Invite people to the workspace</h3><p>Links are single-use and expire on the selected date. Founder access is never available by invitation.</p></div></div>
+   <form className="team-form-grid invitation-form" onSubmit={createInvitation}>
+    <label>Email restriction (optional)<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="Leave blank for a shareable link"/></label>
+    <label>Eligible role<select value={inviteRole} onChange={e=>setInviteRole(e.target.value as Role)}>{invitationRoles.map(r=><option key={r} value={r}>{roleLabel[r]}</option>)}</select></label>
+    <label>Department<select value={inviteDepartment} onChange={e=>setInviteDepartment(e.target.value)} required={inviteRole==="team_leader"||inviteRole==="assistant_team_leader"}><option value="">No department</option>{departments.filter(d=>role!=="team_leader"&&role!=="assistant_team_leader"||d.id===myDepartment).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+    <label>Expires after<select value={inviteExpiry} onChange={e=>setInviteExpiry(Number(e.target.value))}><option value={1}>1 day</option><option value={7}>7 days</option><option value={14}>14 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></label>
+    <button className="button primary" disabled={busy}><Plus size={14}/> Create invitation link</button>
+   </form>
+   {inviteLink&&<div className="invite-link-result"><span>Copy this link to share it</span><code>{inviteLink}</code><button className="button secondary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(inviteLink);setNotice("Invitation link copied.");}catch{setError("Clipboard access is unavailable; select and copy the link.");}}}><Copy size={14}/> Copy link</button></div>}
+   <div className="invitation-list">{invitations.map(i=><article className="invitation-row" key={i.id}><div><strong>{i.email||"Anyone with this link"} · {roleLabel[i.company_role]}</strong><span>{i.department_name||"No department"} · Expires {dateText(i.expires_at)}</span></div><span className={"invitation-status status-"+i.status.toLowerCase()}>{i.status}</span>{i.status==="Pending"&&<button className="button secondary" disabled={busy} onClick={()=>void revokeInvitation(i.id)}>Revoke</button>}</article>)}{invitations.length===0&&<p className="team-empty">No invitations yet.</p>}</div>
   </section>}
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">LEAD TRANSFERS</span><h3>Department transfer requests</h3><p>A lead remains in its current department until the receiving department's Team Leader accepts the request.</p></div></div>
@@ -247,5 +301,6 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    {visibleActivities.length===0&&<p className="team-empty">No activity is available for this view yet.</p>}
   </section>
   <p className="team-footnote"><Clock3 size={13}/> Report decisions are shown here when refreshed. Automatic scheduled reminders and instant push notifications are not configured in this release.</p>
+  {pendingRoleChange&&<div className="modal-backdrop"><section className="modal role-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="role-confirm-title"><div className="modal-head"><div><span className="eyebrow">CONFIRM ROLE CHANGE</span><h2 id="role-confirm-title">Update workspace permissions?</h2></div><button className="icon-btn" type="button" onClick={()=>setPendingRoleChange(null)} aria-label="Close confirmation"><X size={18}/></button></div><dl className="role-change-summary"><div><dt>Member</dt><dd>{members.find(m=>m.user_id===pendingRoleChange.userId)?.email||"Workspace member"}</dd></div><div><dt>Current role</dt><dd>{roleLabel[members.find(m=>m.user_id===pendingRoleChange.userId)?.company_role||"teammate"]}</dd></div><div><dt>Proposed role</dt><dd>{roleLabel[pendingRoleChange.role]}</dd></div><div><dt>Current department</dt><dd>{members.find(m=>m.user_id===pendingRoleChange.userId)?.department_name||"No department"}</dd></div><div><dt>Proposed department</dt><dd>{departments.find(d=>d.id===pendingRoleChange.departmentId)?.name||"No department"}</dd></div></dl><p className="role-confirm-copy">This change updates access to workspace features and information based on the selected role. Confirm only if these permissions are intended.</p><div className="modal-actions"><button className="button secondary" type="button" onClick={()=>setPendingRoleChange(null)}>Cancel</button><button className="button primary" type="button" disabled={busy} onClick={()=>void confirmRoleChange()}>{busy?"Saving…":"Confirm Role Change"}</button></div></section></div>}
  </div>;
 }

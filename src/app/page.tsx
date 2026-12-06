@@ -28,10 +28,12 @@ export default function Home(){
  const [leads,setLeads]=useState<Lead[]>([]),[followUps,setFollowUps]=useState<FollowUp[]>([]);
  const [members,setMembers]=useState<Member[]>([]),[activities,setActivities]=useState<ActivityItem[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [pendingInvitation,setPendingInvitation]=useState(false);
  const [mode,setMode]=useState<"signin"|"signup">("signin"),[email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [view,setView]=useState<"Overview"|"Inbox"|"Pipeline"|"Leads"|"Follow-ups"|"Analytics"|"Team"|"Automations"|"Integrations"|"Settings">("Overview");
  const [theme,setTheme]=useState<"dark"|"light">("light");
  useEffect(()=>{const saved=window.localStorage.getItem("lumvik-leads-theme");if(saved==="light"||saved==="dark")setTheme(saved);},[]);
+ useEffect(()=>{setPendingInvitation(new URLSearchParams(window.location.search).has("invite"));},[]);
  useEffect(()=>{window.localStorage.setItem("lumvik-leads-theme",theme);},[theme]);
  const [filter,setFilter]=useState("All leads"),[query,setQuery]=useState("");
  const [showAdd,setShowAdd]=useState(false),[showFollowUp,setShowFollowUp]=useState(false);
@@ -56,10 +58,24 @@ export default function Home(){
    if(nameStatusError)throw nameStatusError;
    setNameChangesRemaining(Number(nameStatus?.changes_remaining??0));
    const token=new URLSearchParams(window.location.search).get("invite");
-   if(token){const {data,error:inviteError}=await supabase.rpc("accept_workspace_invitation",{invite_token:token});if(inviteError)throw inviteError;window.history.replaceState({}, "", window.location.pathname);setNotice("Workspace invitation accepted.");}
-   const {data:memberships,error:memberError}=await supabase.from("workspace_members").select("workspace_id").eq("user_id",currentUser.id).limit(1);
+   let invitationAccepted=!token;
+   let invitedWorkspaceId:string|null=null;
+   if(currentUser.email?.toLowerCase()==="madhujana2009@gmail.com"){
+    const {error:recoveryError}=await supabase.rpc("recover_original_founder");
+    if(recoveryError)setError("Founder recovery was not completed: "+recoveryError.message);
+   }
+   if(token){
+    const {data:acceptedWorkspace,error:inviteError}=await supabase.rpc("accept_workspace_invitation",{invite_token:token});
+    if(inviteError)setError("Invitation could not be accepted: "+inviteError.message);
+    else{invitationAccepted=true;invitedWorkspaceId=acceptedWorkspace as string;setPendingInvitation(false);window.history.replaceState({}, "", window.location.pathname);setNotice("Workspace invitation accepted.");}
+   }
+   let membershipsQuery=supabase.from("workspace_members").select("workspace_id").eq("user_id",currentUser.id);
+   if(invitedWorkspaceId)membershipsQuery=membershipsQuery.eq("workspace_id",invitedWorkspaceId);
+   const {data:memberships,error:memberError}=await membershipsQuery.limit(1);
    if(memberError)throw memberError;
    let id=memberships?.[0]?.workspace_id as string|undefined;
+   if(!id&&token&&!invitationAccepted){setLoading(false);return;}
+   if(!id&&currentUser.email?.toLowerCase()==="madhujana2009@gmail.com"){setLoading(false);return;}
    if(!id){const {data:w,error:e}=await supabase.from("workspaces").insert({name:"My Workspace",owner_id:currentUser.id}).select("id").single();if(e)throw e;id=w.id;const {error:j}=await supabase.from("workspace_members").insert({workspace_id:id,user_id:currentUser.id,role:"owner"});if(j)throw j;}
    if(!id)throw new Error("Workspace could not be created or found.");
    setWorkspaceId(id);
@@ -172,8 +188,10 @@ export default function Home(){
  const overdue=followUps.filter(f=>!f.completed_at&&new Date(f.due_at)<new Date());
  function exportCsv(){const rows=[["Name","Company","Email","Phone","Source","Status","Value"],...leads.map(l=>[l.name,l.company,l.email,l.phone,l.source,l.status,String(l.value)])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="lumvik-leads.csv";a.click();URL.revokeObjectURL(a.href);}
  if(!supabase)return <div className="auth-screen"><div className="auth-card"><p className="eyebrow">LUMVIK LEADS</p><h1>Connect your workspace</h1><p className="auth-copy">Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel, then redeploy.</p></div></div>;
+ if(user&&pendingInvitation&&!workspaceId&&!loading)return <div className="auth-screen"><section className="auth-card"><p className="eyebrow">LUMVIK LEADS</p><h1>Check your invitation</h1><p className="auth-copy">The invitation has not been accepted yet. Make sure you are signed in with the invited email and that the link has not expired or been revoked.</p>{error&&<div className="error-banner">{error}</div>}<button className="button primary auth-submit" type="button" onClick={()=>void loadWorkspace(user)}>Try again</button><button className="name-signout" type="button" onClick={()=>void supabase?.auth.signOut()}>Sign out to use another account</button></section></div>;
+ if(user&&!workspaceId&&!loading&&user.email?.toLowerCase()==="madhujana2009@gmail.com")return <div className="auth-screen"><section className="auth-card"><p className="eyebrow">LUMVIK LEADS</p><h1>Founder account recovery</h1><p className="auth-copy">We could not confirm an existing Founder workspace membership for this account. No workspace was created and no data was changed.</p>{error&&<div className="error-banner">{error}</div>}<button className="name-signout" type="button" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></section></div>;
  if(user&&needsName)return <div className="auth-screen"><form className="auth-card name-setup-card" onSubmit={saveDisplayName}><p className="eyebrow">LUMVIK LEADS</p><h1>What should we call you?</h1><p className="auth-copy">Add your display name to continue to your workspace. This will be shown to your teammates instead of your email address.</p>{error&&<div className="error-banner">{error}</div>}<label>Your name<input autoFocus type="text" required minLength={2} maxLength={32} pattern="[\\p{L}]{2,32}" value={nameDraft} onChange={e=>setNameDraft(e.target.value)} placeholder="Enter your name"/></label><p className="name-rules">Use letters only. No spaces, periods, symbols or emoji.</p><button className="button primary auth-submit" disabled={nameBusy||!nameDraft.trim()}>{nameBusy?<LoaderCircle className="spin" size={16}/>:null}Continue to Lead Manager</button><button type="button" className="name-signout" onClick={()=>supabase.auth.signOut()}>Sign out</button></form></div>;
- if(!user)return <div className="auth-screen"><form className="auth-card" onSubmit={authenticate}><p className="eyebrow">LUMVIK LEADS</p><h1>{mode==="signin"?"Welcome back.":"Create your workspace."}</h1><p className="auth-copy">A clearer way to manage every opportunity.</p>{error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}<label>Email address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@company.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></label><button className="button primary auth-submit" disabled={busy}>{busy?<LoaderCircle className="spin" size={16}/>:null}{mode==="signin"?"Sign in":"Create account"}</button><p className="auth-switch">{mode==="signin"?"New to LUMVIK LEADS?":"Already have an account?"} <button type="button" onClick={()=>{setMode(mode==="signin"?"signup":"signin");setError("");setNotice("");}}>{mode==="signin"?"Create an account":"Sign in"}</button></p></form></div>;
+ if(!user)return <div className="auth-screen"><form className="auth-card" onSubmit={authenticate}><p className="eyebrow">LUMVIK LEADS</p>{pendingInvitation&&<div className="invitation-welcome"><strong>You have a workspace invitation</strong><span>Sign in or create an account with the invited email. We will check the link after authentication. Invitation links are single-use and can expire.</span></div>}<h1>{mode==="signin"?"Welcome back.":"Create your workspace."}</h1><p className="auth-copy">{pendingInvitation?"Sign in to continue to your invitation.":"A clearer way to manage every opportunity."}</p>{error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}<label>Email address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@company.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></label><button className="button primary auth-submit" disabled={busy}>{busy?<LoaderCircle className="spin" size={16}/>:null}{mode==="signin"?"Sign in":"Create account"}</button><p className="auth-switch">{mode==="signin"?"New to LUMVIK LEADS?":"Already have an account?"} <button type="button" onClick={()=>{setMode(mode==="signin"?"signup":"signin");setError("");setNotice("");}}>{mode==="signin"?"Create an account":"Sign in"}</button></p></form></div>;
 
  const nav:[typeof view,any, string][]=[["Overview",LayoutDashboard,"Overview"],["Inbox",Mail,"Inbox"],["Pipeline",Target,"Pipeline"],["Leads",Users,"Leads"],["Follow-ups",CalendarClock,"Follow-ups"],["Analytics",TrendingUp,"Analytics"],["Team",Users,"Team"],["Automations",Activity,"Automations"],["Integrations",PlugZap,"Integrations"],["Settings",Settings,"Settings"]];
  const draggedLead=touchDrag?leads.find(l=>l.id===touchDrag.id):null;
