@@ -3,16 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 
-type LeadInput = {
-  name?: string;
-  company?: string;
-  email?: string;
-  source?: string;
-  status?: string;
-  value?: number;
-  notes?: string;
-};
-
 export async function POST(request: NextRequest) {
   try {
     const authorization = request.headers.get("authorization") || "";
@@ -36,18 +26,32 @@ export async function POST(request: NextRequest) {
     if (authError || !user) return NextResponse.json({ error: "Your session is invalid. Please sign in again." }, { status: 401 });
 
     const body = await request.json();
-    const lead = (body?.lead || {}) as LeadInput;
-    if (!lead.name || typeof lead.name !== "string") {
-      return NextResponse.json({ error: "Lead information is required." }, { status: 400 });
+    const leadId = typeof body?.leadId === "string" ? body.leadId : "";
+    if (!leadId || leadId.length > 64) {
+      return NextResponse.json({ error: "A valid lead is required." }, { status: 400 });
+    }
+
+    // Fetch the lead using the caller's token so Supabase RLS enforces workspace access.
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: lead, error: leadError } = await userClient
+      .from("leads")
+      .select("name,company,email,source,status,estimated_value,notes")
+      .eq("id", leadId)
+      .single();
+    if (leadError || !lead) {
+      return NextResponse.json({ error: "Lead not found or you don't have access to it." }, { status: 404 });
     }
 
     const leadContext = {
-      name: lead.name.slice(0, 160),
+      name: String(lead.name || "").slice(0, 160),
       company: String(lead.company || "").slice(0, 160),
       email: String(lead.email || "").slice(0, 200),
       source: String(lead.source || "").slice(0, 80),
       status: String(lead.status || "").slice(0, 80),
-      estimatedDealValueINR: Number.isFinite(Number(lead.value)) ? Number(lead.value) : 0,
+      estimatedDealValueINR: Number.isFinite(Number(lead.estimated_value)) ? Number(lead.estimated_value) : 0,
       internalNotes: String(lead.notes || "").slice(0, 3000),
     };
 
