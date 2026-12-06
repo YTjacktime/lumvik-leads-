@@ -185,12 +185,14 @@ const starterNodes:FlowNode[]=[
  {id:"follow",type:"action",title:"Create follow-up task",detail:"Schedule a first response",x:420,y:470,config:"Task: Contact new website lead · Due: 1 day"}
 ];
 function WorkflowEditor(){
- const [nodes,setNodes]=useState<FlowNode[]>(()=>{if(typeof window==="undefined")return starterNodes;try{const v=localStorage.getItem("lumvik-flow-nodes");return v?JSON.parse(v):starterNodes;}catch{return starterNodes;}});
- const [edges,setEdges]=useState<FlowEdge[]>(()=>{if(typeof window==="undefined")return [{id:"e1",from:"start",to:"check"},{id:"e2",from:"check",to:"follow"}];try{const v=localStorage.getItem("lumvik-flow-edges");return v?JSON.parse(v):[{id:"e1",from:"start",to:"check"},{id:"e2",from:"check",to:"follow"}];}catch{return [{id:"e1",from:"start",to:"check"},{id:"e2",from:"check",to:"follow"}];}});
+ const [nodes,setNodes]=useState<FlowNode[]>(starterNodes);
+ const [edges,setEdges]=useState<FlowEdge[]>([{id:"e1",from:"start",to:"check"},{id:"e2",from:"check",to:"follow"}]);
  const [selected,setSelected]=useState("start"),[zoom,setZoom]=useState(1),[connecting,setConnecting]=useState<string|null>(null),[message,setMessage]=useState(""),[dragging,setDragging]=useState<{id:string;dx:number;dy:number}|null>(null);
+ const [storageReady,setStorageReady]=useState(false);
  const selectedNode=nodes.find(n=>n.id===selected)||null;
- useEffect(()=>{localStorage.setItem("lumvik-flow-nodes",JSON.stringify(nodes));},[nodes]);
- useEffect(()=>{localStorage.setItem("lumvik-flow-edges",JSON.stringify(edges));},[edges]);
+ useEffect(()=>{try{const savedNodes=localStorage.getItem("lumvik-flow-nodes"),savedEdges=localStorage.getItem("lumvik-flow-edges");if(savedNodes)setNodes(JSON.parse(savedNodes));if(savedEdges)setEdges(JSON.parse(savedEdges));}catch{}setStorageReady(true);},[]);
+ useEffect(()=>{if(storageReady)localStorage.setItem("lumvik-flow-nodes",JSON.stringify(nodes));},[nodes,storageReady]);
+ useEffect(()=>{if(storageReady)localStorage.setItem("lumvik-flow-edges",JSON.stringify(edges));},[edges,storageReady]);
  useEffect(()=>{if(!dragging)return;const move=(e:PointerEvent)=>setNodes(ns=>ns.map(n=>n.id===dragging.id?{...n,x:Math.max(0,e.clientX/zoom-dragging.dx),y:Math.max(0,e.clientY/zoom-dragging.dy)}:n));const up=()=>setDragging(null);window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);return()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",up);};},[dragging,zoom]);
  function addNode(type:FlowNodeType){const n:FlowNode={id:"node-"+Date.now(),type,title:type==="trigger"?"New trigger":type==="condition"?"New condition":"New action",detail:type==="trigger"?"Choose an event to start":type==="condition"?"Define a rule to check":"Choose what happens next",x:220+Math.random()*260,y:160+Math.random()*220,config:"Configure this block"};setNodes(p=>[...p,n]);setSelected(n.id);setMessage("Block added. Connect it to another block to build your flow.");}
  function dropNode(e:React.DragEvent){e.preventDefault();const type=e.dataTransfer.getData("application/lumvik-node") as FlowNodeType;if(!["trigger","condition","action"].includes(type))return;const r=e.currentTarget.getBoundingClientRect();const n:FlowNode={id:"node-"+Date.now(),type,title:type==="trigger"?"New trigger":type==="condition"?"New condition":"New action",detail:"Configure this block",x:(e.clientX-r.left)/zoom-105,y:(e.clientY-r.top)/zoom-40,config:"Configure this block"};setNodes(p=>[...p,n]);setSelected(n.id);}
