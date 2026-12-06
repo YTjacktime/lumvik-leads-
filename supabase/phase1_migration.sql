@@ -57,7 +57,7 @@ declare caller_role text;
 begin
   select role into caller_role from public.workspace_members
   where workspace_id = target_workspace and user_id = auth.uid();
-  if caller_role not in ('owner','admin') then
+  if caller_role is null or caller_role not in ('owner','admin') then
     raise exception 'Only workspace owners and admins can invite members';
   end if;
   if target_role not in ('admin','member') then
