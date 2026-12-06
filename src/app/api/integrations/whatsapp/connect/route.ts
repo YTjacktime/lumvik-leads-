@@ -1,5 +1,5 @@
 import { authenticate, encryptSecret, getAdmin, jsonError, requireWorkspaceMember } from "@/lib/integrations";
-export const runtime = "nodejs";
+export const runtime = "nodejs";\nconst graphVersion = process.env.META_GRAPH_API_VERSION || "v27.0";
 export async function POST(request: Request) {
   try {
     const user = await authenticate(request);
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     const accessToken = String(body.accessToken || "").trim();
     if (!workspaceId || !phoneNumberId || !accessToken) return Response.json({ error: "Workspace, phone number ID and access token are required." }, { status: 400 });
     await requireWorkspaceMember(user.id, workspaceId);
-    const check = await fetch(`https://graph.facebook.com/v22.0/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name`, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+    const check = await fetch(`https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name`, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
     const verified = await check.json();
     if (!check.ok) return Response.json({ error: verified.error?.message || "Meta could not verify these WhatsApp credentials." }, { status: 400 });
     const { error } = await getAdmin().from("provider_integrations").upsert({
