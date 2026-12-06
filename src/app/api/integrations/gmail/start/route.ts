@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     const payload = Buffer.from(JSON.stringify({ userId: user.id, workspaceId, nonce: randomBytes(16).toString("hex"), exp: Date.now() + 10 * 60 * 1000 })).toString("base64url");
     const signature = createHmac("sha256", secret).update(payload).digest("base64url");
     const state = payload + "." + signature;
-    const params = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: "code", access_type: "offline", prompt: "consent", include_granted_scopes: "true", scope: "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose", state });
+    const params = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: "code", access_type: "offline", prompt: "consent", include_granted_scopes: "true", scope: "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.send", state });
     return Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString() });
   } catch (error) { return jsonError(error); }
 }
