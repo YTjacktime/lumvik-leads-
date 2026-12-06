@@ -232,7 +232,8 @@ function WorkflowEditor({leads,workspaceId,supabase,gmailConnected}:{leads:Lead[
  const [pages,setPages]=useState<FlowPage[]>(makePages);
  const [activePage,setActivePage]=useState(1);
  const [selected,setSelected]=useState("start"),[zoom,setZoom]=useState(1),[connecting,setConnecting]=useState<string|null>(null),[message,setMessage]=useState(""),[dragging,setDragging]=useState<{id:string;dx:number;dy:number}|null>(null);
- const [storageReady,setStorageReady]=useState(false),[blockSearch,setBlockSearch]=useState("");\n  const [selectedLeadIds,setSelectedLeadIds]=useState<string[]>([]),[runBusy,setRunBusy]=useState(false),[runResults,setRunResults]=useState<any[]>([]);
+ const [storageReady,setStorageReady]=useState(false),[blockSearch,setBlockSearch]=useState("");
+  const [selectedLeadIds,setSelectedLeadIds]=useState<string[]>([]),[runBusy,setRunBusy]=useState(false),[runResults,setRunResults]=useState<any[]>([]);
  const page=pages.find(p=>p.id===activePage)||pages[0];
  const nodes=page.nodes,edges=page.edges;
  const selectedNode=nodes.find(n=>n.id===selected)||null;
