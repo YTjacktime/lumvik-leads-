@@ -80,3 +80,23 @@
 .deal-card.touch-dragging{opacity:.58;border-color:#a99cff;transform:scale(.98);box-shadow:0 0 0 2px #9585ff35}
 .kanban-column.touch-drop-target{border-color:#8b7cff;background:#171629;box-shadow:inset 0 0 0 1px #8b7cff45}
 .kanban-column{transition:border-color .15s,background .15s,box-shadow .15s}
+
+
+/* Pipeline card sizing and animated drag surface */
+.kanban{align-items:stretch;overscroll-behavior-x:contain;scrollbar-width:thin}
+.kanban-column{min-width:0}
+.deal-card{width:100%;min-width:0;overflow:hidden;box-sizing:border-box;gap:9px}
+.deal-card-top{min-width:0;gap:8px}
+.deal-card-top>span,.deal-email{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deal-card-foot{min-width:0;flex-wrap:wrap;row-gap:5px}
+.deal-card-foot span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage-move-control{display:grid;grid-template-columns:1fr;gap:6px;min-width:0}
+.stage-move-control select{width:100%;max-width:none;min-width:0;height:34px}
+.drag-preview{position:fixed;z-index:1000;width:210px;max-width:calc(100vw - 32px);display:grid;gap:7px;padding:13px;background:#211d37;border:1px solid #a99cff;border-radius:10px;box-shadow:0 18px 48px #000b,0 0 0 2px #9585ff35;pointer-events:none;transform:rotate(-2deg) scale(1.03);animation:drag-lift .14s ease-out}
+.drag-preview span,.drag-preview small{font-size:9px;color:#a8aec0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drag-preview strong{font:700 12px Manrope;color:#fff}
+.drag-preview b{font-size:11px;color:#c8bdff;padding-top:5px;border-top:1px solid #3b3456}
+@keyframes drag-lift{from{opacity:0;transform:translateY(8px) rotate(0) scale(.96)}to{opacity:1;transform:translateY(0) rotate(-2deg) scale(1.03)}}
+.deal-card.touch-dragging{opacity:.28;transform:scale(.97);border-style:dashed}
+.kanban-column.touch-drop-target{border-color:#a99cff;background:linear-gradient(180deg,#211d3a,#10141c 55%);box-shadow:inset 0 0 0 1px #a99cff55,0 0 22px #8b7cff18}
+@media(max-width:720px){.kanban{grid-template-columns:repeat(7,minmax(178px,1fr));padding-bottom:16px}.deal-card{padding:10px}.drag-preview{width:190px}}
