@@ -1,5 +1,5 @@
 import { authenticate, decryptSecret, getAdmin, jsonError, requireWorkspaceMember } from "@/lib/integrations";
-export const runtime = "nodejs";
+export const runtime = "nodejs";\nconst graphVersion = process.env.META_GRAPH_API_VERSION || "v27.0";
 export async function POST(request: Request) {
   try {
     const user = await authenticate(request);
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     if (error || !data) throw new Error("Connect WhatsApp Business first.");
     const phoneId = data.metadata?.phone_number_id;
     const token = decryptSecret(data.encrypted_access_token);
-    const response = await fetch(`https://graph.facebook.com/v22.0/${phoneId}/messages`, {
+    const response = await fetch(`https://graph.facebook.com/${graphVersion}/${phoneId}/messages`, {
       method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: false, body: message } })
     });
