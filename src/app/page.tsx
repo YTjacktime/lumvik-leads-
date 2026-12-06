@@ -95,7 +95,7 @@ export default function Home(){
  async function saveDisplayName(e:FormEvent){
   e.preventDefault();
   const next=nameDraft.trim();
-  if(!/^[\\p{L}]{2,32}$/u.test(next)){setError("Use 2–32 letters only. Spaces, periods, symbols and emoji aren't allowed.");return;}
+  if(!/^\p{L}{2,32}$/u.test(next)){setError("Use 2–32 letters only. Spaces, periods, symbols and emoji aren't allowed.");return;}
   if(!supabase)return;
   setNameBusy(true);setError("");setNotice("");
   try{
