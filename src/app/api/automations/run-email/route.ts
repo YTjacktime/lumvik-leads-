@@ -100,8 +100,9 @@ export async function POST(request: Request) {
     for (const id of leadIds) {
       const lead = leadMap.get(id);
       if (!lead) { results.push({ leadId: id, name: "Unknown lead", email: "", status: "skipped", reason: "Lead not found in this workspace." }); continue; }
+      const missingFields = [!lead.company ? "Company" : "", !lead.phone ? "Phone" : "", !lead.website ? "Website" : "", !lead.notes ? "Notes" : "", !lead.source ? "Lead source" : "", !Number(lead.estimated_value) ? "Deal value" : "", !lead.assigned_to ? "Assigned teammate" : ""].filter(Boolean);
       if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) {
-        results.push({ leadId: id, name: lead.name, email: lead.email || "", status: "skipped", reason: "Missing or invalid email address." }); continue;
+        results.push({ leadId: id, name: lead.name, email: lead.email || "", status: "skipped", reason: "Missing or invalid email address.", missingFields: ["Email", ...missingFields] }); continue;
       }
       const subject = personalize(subjectTemplate, lead).replace(/[\r\n]/g, " ").trim();
       const message = personalize(messageTemplate, lead);
