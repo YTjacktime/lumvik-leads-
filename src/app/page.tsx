@@ -28,7 +28,7 @@ export default function Home(){
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [mode,setMode]=useState<"signin"|"signup">("signin"),[email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [view,setView]=useState<"Overview"|"Inbox"|"Pipeline"|"Leads"|"Follow-ups"|"Analytics"|"Team"|"Automations"|"Integrations"|"Settings">("Overview");
- const [theme,setTheme]=useState<"dark"|"light">("dark");
+ const [theme,setTheme]=useState<"dark"|"light">("light");
  useEffect(()=>{const saved=window.localStorage.getItem("lumvik-leads-theme");if(saved==="light"||saved==="dark")setTheme(saved);},[]);
  useEffect(()=>{window.localStorage.setItem("lumvik-leads-theme",theme);},[theme]);
  const [filter,setFilter]=useState("All leads"),[query,setQuery]=useState("");
