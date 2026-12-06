@@ -109,6 +109,7 @@ export async function POST(request: Request) {
       if (!subject || !message.trim()) { results.push({ leadId: id, name: lead.name, email: lead.email, status: "skipped", reason: "Personalized subject or message was empty." }); continue; }
       try {
         const messageId = await sendGmailMessage(token, lead.email, subject, message);
+        await admin.from("lead_activities").insert({ workspace_id: workspaceId, lead_id: id, actor_id: user.id, kind: "email", body: "Personalized email sent via automation: " + subject }).then(() => undefined).catch(() => undefined);
         results.push({ leadId: id, name: lead.name, email: lead.email, status: "sent", messageId, missingFields });
       } catch (sendError) {
         results.push({ leadId: id, name: lead.name, email: lead.email, status: "failed", reason: sendError instanceof Error ? sendError.message : "Send failed.", missingFields });
