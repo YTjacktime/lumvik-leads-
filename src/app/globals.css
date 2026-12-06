@@ -163,10 +163,11 @@
 :root{color-scheme:dark;--bg:#080808;--panel:#111;--panel2:#171717;--line:#292929;--text:#f7f7f7;--muted:#a0a0a0;--purple:#f5f5f5;--green:#bdbdbd}
 .theme-dark{--bg:#080808;--panel:#111;--panel2:#171717;--line:#292929;--text:#f7f7f7;--muted:#a0a0a0;background:#080808;color:#f7f7f7}
 .theme-dark .sidebar{background:#050505;border-color:#292929}
-.theme-dark .brand{padding:0 4px 24px;min-height:94px}
-.brand-logo{display:block;width:142px;height:94px;object-fit:contain;object-position:left center}
-.theme-dark .brand-logo{filter:invert(1) grayscale(1) contrast(1.08)}
-.theme-light .brand-logo{filter:none}
+.theme-dark .brand{padding:0 8px 27px;min-height:auto}
+.brand-name{color:#f3f4f6;font:800 15px Manrope,sans-serif;letter-spacing:2px}
+.brand-name span{font:600 9px Manrope,sans-serif;letter-spacing:1.6px;color:#96999f;margin-left:5px}
+.theme-light .brand-name{color:#17191c}
+.theme-light .brand-name span{color:#6d727a}
 .theme-dark .workspace,.theme-dark .metric-card,.theme-dark .panel,.theme-dark .loading-panel,.theme-dark .modal,.theme-dark .profile-modal{background:#111;border-color:#292929}
 .theme-dark .workspace{background:#151515}
 .theme-dark .workspace-icon,.theme-dark .metric-icon,.theme-dark .settings-icon,.theme-dark .upgrade-icon{background:#252525;color:#f5f5f5}
