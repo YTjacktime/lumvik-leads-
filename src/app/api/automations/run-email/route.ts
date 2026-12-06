@@ -1,4 +1,4 @@
-import { authenticate, base64Url, decryptSecret, getAdmin, jsonError, requireWorkspaceMember } from "@/lib/integrations";
+import { authenticate, base64Url, decryptSecret, getAdmin, jsonError, requireWorkspaceMember, encryptSecret } from "@/lib/integrations";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -44,7 +44,7 @@ async function getGmailAccessToken(workspaceId: string) {
     if (!refreshed.ok) throw new Error("Gmail token refresh failed. Reconnect Gmail.");
     token = result.access_token;
     await getAdmin().from("provider_integrations").update({
-      encrypted_access_token: (await import("@/lib/integrations")).encryptSecret(token),
+      encrypted_access_token: encryptSecret(token),
       token_expires_at: new Date(Date.now() + Number(result.expires_in || 3600) * 1000).toISOString(),
     }).eq("workspace_id", workspaceId).eq("provider", "gmail");
   }
