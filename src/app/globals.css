@@ -433,3 +433,26 @@
 .theme-dark .chat-tabs button.active{background:#f5f5f5;color:#111}
 @media(max-width:900px){.team-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.hierarchy-row{grid-template-columns:repeat(3,minmax(0,1fr))}.team-form-grid{grid-template-columns:1fr 1fr}.team-form-grid button{grid-column:1/-1;justify-self:start}.assignment-form{grid-template-columns:1fr 1fr}.department-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.team-hero{flex-direction:column}.team-card{padding:14px}.team-card-head{flex-direction:column}.team-select{max-width:100%}.team-form-grid,.assignment-form,.team-two-col,.department-columns{grid-template-columns:1fr}.team-form-grid button{grid-column:auto}.hierarchy-row{grid-template-columns:repeat(2,minmax(0,1fr))}.review-inputs{grid-template-columns:1fr}.review-card-head{align-items:flex-start;flex-direction:column}.team-member{align-items:flex-start}.team-role{font-size:7px}.chat-department-select{align-items:flex-start;flex-direction:column}.team-chat-compose{align-items:stretch;flex-direction:column}.team-chat-message{max-width:100%}.team-stat strong{font-size:14px}}
+
+
+/* Personalized automation runner */
+.automation-run-panel{margin:18px 0 16px;padding:18px;border:1px solid var(--border,#e5e5e5);border-radius:16px;background:var(--panel,#fff);color:var(--text,#111)}
+.automation-run-head,.automation-run-controls,.automation-run-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.automation-run-head strong{font-size:12px;letter-spacing:.12em}
+.automation-run-head p{margin:5px 0 0;color:var(--muted,#777);font-size:13px}
+.automation-connected,.automation-disconnected{font-size:11px;border:1px solid var(--border,#ddd);border-radius:99px;padding:6px 10px}
+.automation-run-controls{margin:14px 0 10px;justify-content:flex-start}
+.automation-run-controls>span{font-size:12px;color:var(--muted,#777);margin-left:auto}
+.automation-lead-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto;padding:8px;border:1px solid var(--border,#e5e5e5);border-radius:12px}
+.automation-lead-picker label{display:flex;align-items:center;gap:9px;min-width:0;padding:8px;border-radius:8px;background:var(--surface,#f8f8f8);cursor:pointer}
+.automation-lead-picker input{accent-color:#111;flex:none}
+.automation-lead-picker label span{display:flex;flex-direction:column;min-width:0}
+.automation-lead-picker strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.automation-lead-picker small{font-size:11px;color:var(--muted,#777);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.automation-run-foot{margin-top:12px}
+.automation-run-foot>small{max-width:420px;color:var(--muted,#777);font-size:11px;line-height:1.5}
+.automation-run-results{display:grid;gap:6px;margin-top:14px}
+.automation-run-results>div{display:grid;grid-template-columns:minmax(100px,1fr) auto minmax(100px,1.5fr);gap:10px;align-items:center;padding:9px;border-top:1px solid var(--border,#eee);font-size:12px}
+.automation-run-results small{color:var(--muted,#777);overflow-wrap:anywhere}
+.run-sent{color:#16803c}.run-skipped{color:#8a6500}.run-failed{color:#b42318}
+@media(max-width:700px){.automation-lead-picker{grid-template-columns:1fr}.automation-run-results>div{grid-template-columns:1fr auto}.automation-run-results small{grid-column:1/-1}.automation-run-controls>span{margin-left:0;width:100%}}
