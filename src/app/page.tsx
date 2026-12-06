@@ -41,6 +41,7 @@ export default function Home() {
         const {error:joinError} = await supabase.from("workspace_members").insert({workspace_id:id,user_id:currentUser.id,role:"owner"});
         if (joinError) throw joinError;
       }
+      if (!id) throw new Error("Workspace could not be created or found.");
       setWorkspaceId(id);
       const {data:rows,error:leadsError} = await supabase.from("leads").select("id,name,company,email,source,status,estimated_value,created_at").eq("workspace_id",id).order("created_at",{ascending:false});
       if (leadsError) throw leadsError;
