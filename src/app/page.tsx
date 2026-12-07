@@ -51,6 +51,27 @@ export default function Home(){
  async function loadWorkspace(currentUser:User){
   if(!supabase)return;setLoading(true);setError("");setJoinPending(false);
   try{
+   // Redeem the in-app invitation before profile onboarding can return early.
+   // The SQL function is idempotent for the same signed-in account and token.
+   const token=new URLSearchParams(window.location.search).get("invite");
+   let invitationAccepted=!token;
+   let invitedWorkspaceId:string|null=null;
+   if(token){
+    const {data:acceptedWorkspace,error:inviteError}=await supabase.rpc("accept_workspace_invitation",{invite_token:token});
+    if(inviteError){
+     setError("Invitation could not be accepted: "+inviteError.message);
+     setLoading(false);
+     return;
+    }
+    if(!acceptedWorkspace){
+     setError("Invitation could not be accepted: no workspace was returned. Ask the Founder to create a new invitation.");
+     setLoading(false);
+     return;
+    }
+    invitationAccepted=true;
+    invitedWorkspaceId=acceptedWorkspace as string;
+    setNotice("Invitation link verified. Your join request is being checked.");
+   }
    const {data:profile,error:profileError}=await supabase.from("user_profiles").select("display_name").eq("user_id",currentUser.id).maybeSingle();
    if(profileError)throw profileError;
    if(!profile){setNeedsName(true);setLoading(false);return;}
@@ -58,17 +79,9 @@ export default function Home(){
    const {data:nameStatus,error:nameStatusError}=await supabase.rpc("get_my_display_name_status");
    if(nameStatusError)throw nameStatusError;
    setNameChangesRemaining(Number(nameStatus?.changes_remaining??0));
-   const token=new URLSearchParams(window.location.search).get("invite");
-   let invitationAccepted=!token;
-   let invitedWorkspaceId:string|null=null;
    if(currentUser.email?.toLowerCase()==="madhujana2009@gmail.com"){
     const {error:recoveryError}=await supabase.rpc("recover_original_founder");
     if(recoveryError)setError("Founder recovery was not completed: "+recoveryError.message);
-   }
-   if(token){
-    const {data:acceptedWorkspace,error:inviteError}=await supabase.rpc("accept_workspace_invitation",{invite_token:token});
-    if(inviteError)setError("Invitation could not be accepted: "+inviteError.message);
-    else{invitationAccepted=true;invitedWorkspaceId=acceptedWorkspace as string;setNotice("Invitation link verified. Your join request is being checked.");}
    }
    let membershipsQuery=supabase.from("workspace_members").select("workspace_id").eq("user_id",currentUser.id);
    if(invitedWorkspaceId)membershipsQuery=membershipsQuery.eq("workspace_id",invitedWorkspaceId);
