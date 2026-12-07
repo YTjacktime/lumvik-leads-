@@ -112,6 +112,12 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   const presence=supabase.channel("company-chat-typing:"+workspaceId+":"+channel+":"+scope,{config:{presence:{key:user.id}}});
   presenceChannelRef.current=presence;
   presence
+   .on("postgres_changes",{event:"INSERT",schema:"public",table:"team_messages",filter:"workspace_id=eq."+workspaceId},(payload:any)=>{
+    const incoming=payload.new as TeamMessage;
+    if(incoming.channel_type!==channel)return;
+    if(channel==="department"&&incoming.department_id!==currentDepartment)return;
+    setMessages(previous=>previous.some(item=>item.id===incoming.id)?previous:[...previous,incoming].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()));
+   })
    .on("presence",{event:"sync"},()=>{
     const state=presence.presenceState() as Record<string,Array<{user_id?:string;typing?:boolean}>>;
     const active=Object.values(state).flat().filter(entry=>entry.user_id&&entry.user_id!==user.id&&entry.typing).map(entry=>entry.user_id as string);
