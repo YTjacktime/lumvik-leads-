@@ -1,12 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SupabaseClient, User } from "@supabase/supabase-js";
 import { Building2, MessageCircle, Send, Users, ClipboardCheck, ShieldCheck, RefreshCw, Plus, BarChart3, Clock3, Copy, X } from "lucide-react";
 
 type Role = "founder"|"co_founder"|"manager"|"team_leader"|"assistant_team_leader"|"teammate";
 type Department = {id:string;name:string;description:string|null;fortnightly_reports_required:boolean;report_frequency_days:number};
-type CompanyMember = {user_id:string;email:string;company_role:Role;department_id:string|null;department_name:string|null;joined_at:string};
+type CompanyMember = {user_id:string;email:string;display_name?:string|null;company_role:Role;department_id:string|null;department_name:string|null;joined_at:string};
 type Report = {id:string;workspace_id:string;department_id:string|null;submitted_by:string;period_start:string;period_end:string;report_text:string;status:"pending"|"approved"|"denied";reviewed_by:string|null;reviewed_at:string|null;review_reason:string|null;remaining_work:string|null;created_at:string};
 type TeamMessage = {id:string;workspace_id:string;department_id:string|null;channel_type:"global"|"department";sender_id:string;message:string;created_at:string};
 type LeadSummary = {id:string;department_id:string|null;status:string;estimated_value:number};
@@ -23,6 +23,9 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  const [departments,setDepartments]=useState<Department[]>([]);
  const [reports,setReports]=useState<Report[]>([]);
  const [messages,setMessages]=useState<TeamMessage[]>([]);
+ const [typingUserIds,setTypingUserIds]=useState<string[]>([]);
+ const presenceChannelRef=useRef<any>(null);
+ const typingTimeoutRef=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [leads,setLeads]=useState<LeadSummary[]>([]);
  const [activities,setActivities]=useState<Activity[]>([]);
  const [transfers,setTransfers]=useState<LeadTransfer[]>([]);
@@ -102,6 +105,49 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
 
  useEffect(()=>{void load().catch(e=>setError(e.message||"Could not load team data."));},[load]);
  useEffect(()=>{void loadMessages();},[loadMessages]);
+
+ useEffect(()=>{
+  const scope=channel==="department"?currentDepartment:"global";
+  if(channel==="department"&&!currentDepartment){setTypingUserIds([]);return;}
+  const presence=supabase.channel("company-chat-typing:"+workspaceId+":"+channel+":"+scope,{config:{presence:{key:user.id}}});
+  presenceChannelRef.current=presence;
+  presence
+   .on("postgres_changes",{event:"INSERT",schema:"public",table:"team_messages",filter:"workspace_id=eq."+workspaceId},(payload:any)=>{
+    const incoming=payload.new as TeamMessage;
+    if(incoming.channel_type!==channel)return;
+    if(channel==="department"&&incoming.department_id!==currentDepartment)return;
+    setMessages(previous=>previous.some(item=>item.id===incoming.id)?previous:[...previous,incoming].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()));
+   })
+   .on("presence",{event:"sync"},()=>{
+    const state=presence.presenceState() as Record<string,Array<{user_id?:string;typing?:boolean}>>;
+    const active=Object.values(state).flat().filter(entry=>entry.user_id&&entry.user_id!==user.id&&entry.typing).map(entry=>entry.user_id as string);
+    setTypingUserIds([...new Set(active)]);
+   })
+   .subscribe(async(status:string)=>{
+    if(status==="SUBSCRIBED") await presence.track({user_id:user.id,typing:false});
+   });
+  return ()=>{
+   if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
+   void presence.untrack();
+   void supabase.removeChannel(presence);
+   if(presenceChannelRef.current===presence)presenceChannelRef.current=null;
+   setTypingUserIds([]);
+  };
+ },[supabase,workspaceId,channel,currentDepartment,user.id]);
+
+ const updateTyping=(value:string)=>{
+  setMessage(value);
+  const presence=presenceChannelRef.current;
+  if(!presence)return;
+  void presence.track({user_id:user.id,typing:value.trim().length>0});
+  if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
+  if(value.trim())typingTimeoutRef.current=setTimeout(()=>{void presence.track({user_id:user.id,typing:false});},1800);
+ };
+ const stopTyping=()=>{
+  if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
+  const presence=presenceChannelRef.current;
+  if(presence)void presence.track({user_id:user.id,typing:false});
+ };
 
  const peopleById=useMemo(()=>new Map(members.map(m=>[m.user_id,m])),[members]);
  const visibleActivities=useMemo(()=>{
@@ -220,7 +266,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   setBusy(true);setError("");
   try{
    const {error:e}=await supabase.from("team_messages").insert({workspace_id:workspaceId,department_id:channel==="department"?currentDepartment:null,channel_type:channel,sender_id:user.id,message:message.trim()});
-   if(e)throw e;setMessage("");await loadMessages();
+   if(e)throw e;setMessage("");stopTyping();await loadMessages();
   }catch(e:any){setError(e.message||"Could not send message.");}finally{setBusy(false);}
  }
  async function submitReport(e:FormEvent){
@@ -272,7 +318,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">ORGANISATION</span><h3>Company hierarchy</h3><p>Founder and Co-founder control departments and role assignments. Each department has one Team Leader and one Assistant Team Leader.</p></div></div>
    <div className="hierarchy-row">{(["founder","co_founder","manager","team_leader","assistant_team_leader","teammate"] as Role[]).map(r=><div className={"hierarchy-level "+(role===r?"current":"")} key={r}><span>{roleLabel[r]}</span><strong>{members.filter(m=>m.company_role===r).length}</strong></div>)}</div>
-   <div className="team-member-list">{members.map(m=><div className="team-member" key={m.user_id}><div className="team-avatar">{(m.email||"U").slice(0,1).toUpperCase()}</div><div className="team-member-main"><strong>{m.email||m.user_id}</strong><span>{m.department_name||"No department"} · Joined {new Date(m.joined_at).toLocaleDateString("en-IN")}</span></div><span className={"team-role role-"+m.company_role}>{roleLabel[m.company_role]}</span>{m.user_id!==user.id&&(role==="founder"&&m.company_role!=="founder"||(role==="co_founder"&&m.company_role!=="founder"&&m.company_role!=="co_founder")||(role==="manager"&&["team_leader","assistant_team_leader","teammate"].includes(m.company_role))||((role==="team_leader"||role==="assistant_team_leader")&&m.company_role==="teammate"&&m.department_id===myDepartment))&&<button className="button secondary member-remove-button" disabled={busy} onClick={()=>void removeMember(m)}>Remove access</button>}</div>)}</div>
+   <div className="team-member-list">{members.map(m=><div className="team-member" key={m.user_id}><div className="team-avatar">{(m.display_name||m.email||"U").split(/\s+/).map(part=>part[0]).join("").slice(0,2).toUpperCase()}</div><div className="team-member-main"><strong>{m.display_name||m.email||m.user_id}</strong><span>{m.department_name||"No department"} · Joined {new Date(m.joined_at).toLocaleDateString("en-IN")}</span></div><span className={"team-role role-"+m.company_role}>{roleLabel[m.company_role]}</span>{m.user_id!==user.id&&(role==="founder"&&m.company_role!=="founder"||(role==="co_founder"&&m.company_role!=="founder"&&m.company_role!=="co_founder")||(role==="manager"&&["team_leader","assistant_team_leader","teammate"].includes(m.company_role))||((role==="team_leader"||role==="assistant_team_leader")&&m.company_role==="teammate"&&m.department_id===myDepartment))&&<button className="button secondary member-remove-button" disabled={busy} onClick={()=>void removeMember(m)}>Remove access</button>}</div>)}</div>
   </section>
 
   {isFounder&&<section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">FOUNDER CONTROLS</span><h3>Departments &amp; assignments</h3><p>Create departments, then assign managers, leaders and teammates.</p></div></div>
@@ -304,7 +350,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">DEPARTMENT VIEW</span><h3>Department performance</h3><p>{isManager?"Company-wide visibility across all departments.":"Your department's lead pipeline and activity."}</p></div><select className="team-select" value={currentDepartment} onChange={e=>setSelectedDepartment(e.target.value)}><option value="">Choose department</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
    {selectedDept?<><div className="department-metrics"><div><span>Department</span><strong>{selectedDept.name}</strong></div><div><span>Total leads</span><strong>{departmentLeads.length}</strong></div><div><span>Open pipeline</span><strong>₹{Math.round(openPipeline).toLocaleString("en-IN")}</strong></div><div><span>Team members</span><strong>{members.filter(m=>m.department_id===selectedDept.id).length}</strong></div></div>
-   <div className="department-columns"><div><h4>Pipeline by stage</h4>{["New","Contacted","Qualified","Proposal Sent","Negotiation","Won","Lost"].map(stage=><div className="team-stage-row" key={stage}><span>{stage}</span><strong>{departmentLeads.filter(l=>l.status===stage).length}</strong><i><b style={{width:(departmentLeads.length?departmentLeads.filter(l=>l.status===stage).length/departmentLeads.length*100:0)+"%"}}/></i></div>)}</div><div><h4>Department members</h4>{members.filter(m=>m.department_id===selectedDept.id).map(m=><div className="compact-member" key={m.user_id}><span>{m.email}</span><strong>{roleLabel[m.company_role]}</strong></div>)}{isFounder&&<div className="report-setting"><label><input type="checkbox" checked={selectedDept.fortnightly_reports_required} onChange={e=>void setReporting(selectedDept,e.target.checked)}/> Require work reports every 14 days</label><small>Employees submit reports to management; managers can approve or return them with feedback.</small></div>}</div></div>
+   <div className="department-columns"><div><h4>Pipeline by stage</h4>{["New","Contacted","Qualified","Proposal Sent","Negotiation","Won","Lost"].map(stage=><div className="team-stage-row" key={stage}><span>{stage}</span><strong>{departmentLeads.filter(l=>l.status===stage).length}</strong><i><b style={{width:(departmentLeads.length?departmentLeads.filter(l=>l.status===stage).length/departmentLeads.length*100:0)+"%"}}/></i></div>)}</div><div><h4>Department members</h4>{members.filter(m=>m.department_id===selectedDept.id).map(m=><div className="compact-member" key={m.user_id}><span>{m.display_name||m.email}</span><strong>{roleLabel[m.company_role]}</strong></div>)}{isFounder&&<div className="report-setting"><label><input type="checkbox" checked={selectedDept.fortnightly_reports_required} onChange={e=>void setReporting(selectedDept,e.target.checked)}/> Require work reports every 14 days</label><small>Employees submit reports to management; managers can approve or return them with feedback.</small></div>}</div></div>
    </>:<p className="team-empty">Select a department to see its pipeline and team.</p>}
   </section>
 
@@ -330,8 +376,9 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">TEAM COMMUNICATION</span><h3>Company chat</h3><p>Global conversation for everyone, plus private department channels.</p></div><div className="chat-tabs"><button className={channel==="global"?"active":""} onClick={()=>setChannel("global")}>Global</button><button className={channel==="department"?"active":""} onClick={()=>setChannel("department")} disabled={!myDepartment&&!isManager}>Department</button></div></div>
    {channel==="department"&&<div className="chat-department-select"><select className="team-select" value={currentDepartment} onChange={e=>setSelectedDepartment(e.target.value)}><option value="">Choose department</option>{departments.filter(d=>isManager||d.id===myDepartment).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><span>Private to this department, with management visibility.</span></div>}
-   <div className="team-chat-list">{messages.map(m=>{const person=peopleById.get(m.sender_id);return <article className={"team-chat-message "+(m.sender_id===user.id?"own":"")} key={m.id}><div className="team-chat-meta"><strong>{person?.email||"Workspace member"}</strong><span>{person?roleLabel[person.company_role]:"Member"}{person?.department_name?" · "+person.department_name:""} · {dateText(m.created_at)}</span></div><p>{m.message}</p></article>;})}{messages.length===0&&<p className="team-empty">No messages yet. Start the conversation.</p>}</div>
-   <form className="team-chat-compose" onSubmit={sendMessage}><input value={message} onChange={e=>setMessage(e.target.value)} placeholder={channel==="global"?"Message everyone…":"Message this department…"} maxLength={5000} required/><button className="button primary" disabled={busy||!message.trim()}><Send size={14}/> Send</button></form>
+   <div className="team-chat-list">{messages.map(m=>{const person=peopleById.get(m.sender_id);return <article className={"team-chat-message "+(m.sender_id===user.id?"own":"")} key={m.id}><div className="team-chat-meta"><strong>{person?.display_name||person?.email||"Workspace member"}</strong><span>{person?roleLabel[person.company_role]:"Member"}{person?.department_name?" · "+person.department_name:""} · {dateText(m.created_at)}</span></div><p>{m.message}</p></article>;})}{messages.length===0&&<p className="team-empty">No messages yet. Start the conversation.</p>}</div>
+   {typingUserIds.length>0&&<div className="team-chat-typing" aria-live="polite">{typingUserIds.length===1?((peopleById.get(typingUserIds[0])?.display_name)||"Someone")+" is typing…":typingUserIds.length===2?typingUserIds.map(id=>peopleById.get(id)?.display_name||"Someone").join(" and ")+" are typing…":"Several people are typing…"}</div>}
+   <form className="team-chat-compose" onSubmit={sendMessage}><input value={message} onChange={e=>updateTyping(e.target.value)} onBlur={stopTyping} placeholder={channel==="global"?"Message everyone…":"Message this department…"} maxLength={5000} required/><button className="button primary" disabled={busy||!message.trim()}><Send size={14}/> Send</button></form>
   </section>
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">ACTIVITY</span><h3>{isManager?"Company activity":"Department activity"}</h3><p>Recent lead updates visible to your role.</p></div></div>

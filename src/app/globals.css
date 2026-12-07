@@ -549,3 +549,7 @@
   .invitation-review-actions { width: 100%; }
   .invitation-review-actions input { flex: 1 1 100%; max-width: none; }
 }
+
+
+.team-chat-typing{min-height:18px;padding:0 3px 8px;color:var(--muted);font-size:9px;font-style:italic;animation:chat-typing-pulse 1.4s ease-in-out infinite}
+@keyframes chat-typing-pulse{0%,100%{opacity:.55}50%{opacity:1}}
