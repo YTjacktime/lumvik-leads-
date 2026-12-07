@@ -26,6 +26,8 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  const [typingUserIds,setTypingUserIds]=useState<string[]>([]);
  const presenceChannelRef=useRef<any>(null);
  const typingTimeoutRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const typingDesiredRef=useRef(false);
+ const typingTrackQueueRef=useRef<Promise<unknown>>(Promise.resolve());
  const [leads,setLeads]=useState<LeadSummary[]>([]);
  const [activities,setActivities]=useState<Activity[]>([]);
  const [transfers,setTransfers]=useState<LeadTransfer[]>([]);
@@ -124,28 +126,40 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
     setTypingUserIds([...new Set(active)]);
    })
    .subscribe(async(status:string)=>{
-    if(status==="SUBSCRIBED") await presence.track({user_id:user.id,typing:false});
+    if(status==="SUBSCRIBED") queueTypingPresence(presence,false);
    });
   return ()=>{
-   if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);   void presence.untrack();
+   if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
+   typingDesiredRef.current=false;
+   void presence.untrack();
    void supabase.removeChannel(presence);
    if(presenceChannelRef.current===presence)presenceChannelRef.current=null;
    setTypingUserIds([]);
   };
  },[supabase,workspaceId,channel,currentDepartment,user.id]);
 
+ const queueTypingPresence=(presence:any,typing:boolean)=>{
+  typingDesiredRef.current=typing;
+  typingTrackQueueRef.current=typingTrackQueueRef.current
+   .catch(()=>undefined)
+   .then(async()=>{
+    if(presenceChannelRef.current!==presence)return;
+    await presence.track({user_id:user.id,typing:typingDesiredRef.current});
+   });
+ };
  const updateTyping=(value:string)=>{
   setMessage(value);
+  if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
   const presence=presenceChannelRef.current;
   if(!presence)return;
-  void presence.track({user_id:user.id,typing:value.trim().length>0});
-  if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
-  if(value.trim())typingTimeoutRef.current=setTimeout(()=>{void presence.track({user_id:user.id,typing:false});},1800);
+  const hasText=value.trim().length>0;
+  queueTypingPresence(presence,hasText);
+  if(hasText)typingTimeoutRef.current=setTimeout(()=>queueTypingPresence(presence,false),1800);
  };
  const stopTyping=()=>{
   if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
   const presence=presenceChannelRef.current;
-  if(presence)void presence.track({user_id:user.id,typing:false});
+  if(presence)queueTypingPresence(presence,false);
  };
 
  const peopleById=useMemo(()=>new Map(members.map(m=>[m.user_id,m])),[members]);
@@ -261,6 +275,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  async function sendMessage(e:FormEvent){
   e.preventDefault();if(!message.trim())return;
   if(channel==="department"&&!currentDepartment){setError("Choose a department channel first.");return;}
+  stopTyping();
   setBusy(true);setError("");
   try{
    const {error:e}=await supabase.from("team_messages").insert({workspace_id:workspaceId,department_id:channel==="department"?currentDepartment:null,channel_type:channel,sender_id:user.id,message:message.trim()});
