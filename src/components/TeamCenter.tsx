@@ -161,6 +161,17 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    if(loadError)throw loadError;setInvitations((rows||[]) as Invitation[]);setNotice("Invitation revoked.");
   }catch(e:any){setError(e.message||"Could not revoke this invitation.");}finally{setBusy(false);}
  }
+ async function removeMember(member:CompanyMember){
+  if(!window.confirm("Remove "+(member.email||"this teammate")+" from the workspace? Their workspace access will end immediately."))return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("remove_workspace_member",{target_workspace:workspaceId,target_user:member.user_id});
+   if(e)throw e;
+   await load();
+   setNotice("Workspace access removed.");
+  }catch(e:any){setError(e.message||"Could not remove this workspace member.");}
+  finally{setBusy(false);}
+ }
  async function reviewInvitation(id:string,decision:"approved"|"rejected"){
   setBusy(true);setError("");setNotice("");
   try{
@@ -248,7 +259,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">ORGANISATION</span><h3>Company hierarchy</h3><p>Founder and Co-founder control departments and role assignments. Each department has one Team Leader and one Assistant Team Leader.</p></div></div>
    <div className="hierarchy-row">{(["founder","co_founder","manager","team_leader","assistant_team_leader","teammate"] as Role[]).map(r=><div className={"hierarchy-level "+(role===r?"current":"")} key={r}><span>{roleLabel[r]}</span><strong>{members.filter(m=>m.company_role===r).length}</strong></div>)}</div>
-   <div className="team-member-list">{members.map(m=><div className="team-member" key={m.user_id}><div className="team-avatar">{(m.email||"U").slice(0,1).toUpperCase()}</div><div className="team-member-main"><strong>{m.email||m.user_id}</strong><span>{m.department_name||"No department"} · Joined {new Date(m.joined_at).toLocaleDateString("en-IN")}</span></div><span className={"team-role role-"+m.company_role}>{roleLabel[m.company_role]}</span></div>)}</div>
+   <div className="team-member-list">{members.map(m=><div className="team-member" key={m.user_id}><div className="team-avatar">{(m.email||"U").slice(0,1).toUpperCase()}</div><div className="team-member-main"><strong>{m.email||m.user_id}</strong><span>{m.department_name||"No department"} · Joined {new Date(m.joined_at).toLocaleDateString("en-IN")}</span></div><span className={"team-role role-"+m.company_role}>{roleLabel[m.company_role]}</span>{m.user_id!==user.id&&m.company_role!=="founder"&&(role==="founder"||role==="co_founder"||role==="manager"||((role==="team_leader"||role==="assistant_team_leader")&&m.company_role==="teammate"&&m.department_id===myDepartment))&&<button className="button secondary member-remove-button" disabled={busy} onClick={()=>void removeMember(m)}>Remove access</button>}</div>)}</div>
   </section>
 
   {isFounder&&<section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">FOUNDER CONTROLS</span><h3>Departments &amp; assignments</h3><p>Create departments, then assign managers, leaders and teammates.</p></div></div>
