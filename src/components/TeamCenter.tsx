@@ -127,7 +127,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
     if(payload?.typing===true){
      setTypingUserIds(previous=>previous.includes(senderId)?previous:[...previous,senderId]);
      const timer=setTimeout(()=>{
-      setTypingExpiryTimersRef.current.delete(senderId);
+      typingExpiryTimersRef.current.delete(senderId);
       setTypingUserIds(previous=>previous.filter(id=>id!==senderId));
      },5000);
      typingExpiryTimersRef.current.set(senderId,timer);
