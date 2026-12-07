@@ -113,6 +113,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  const departmentLeads=useMemo(()=>leads.filter(l=>l.department_id===currentDepartment),[leads,currentDepartment]);
  const openPipeline=departmentLeads.filter(l=>!["Won","Lost"].includes(l.status)).reduce((s,l)=>s+Number(l.estimated_value||0),0);
  const pendingReports=reports.filter(r=>r.status==="pending");
+ const pendingJoinRequests=invitations.filter(i=>i.status==="Awaiting approval");
  const myReports=reports.filter(r=>r.submitted_by===user.id);
  const selectedDept=departments.find(d=>d.id===currentDepartment);
 
@@ -143,7 +144,11 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   try{
    const {data,error:e}=await supabase.rpc("create_workspace_invitation",{target_workspace:workspaceId,target_email:inviteEmail.trim()||null,target_role:inviteRole,target_department:inviteDepartment||null,expiry_days:inviteExpiry});
    if(e)throw e;
-   const link=window.location.origin+"/?invite="+encodeURIComponent(String(data));
+   const configuredAppUrl=process.env.NEXT_PUBLIC_APP_URL?.trim();
+   const isLocalhost=window.location.hostname==="localhost"||window.location.hostname==="127.0.0.1";
+   if(!configuredAppUrl&&!isLocalhost)throw new Error("Invitation created, but the public app URL is not configured. Set NEXT_PUBLIC_APP_URL in Vercel to your stable production domain, redeploy, then create a new invitation.");
+   const baseUrl=configuredAppUrl?new URL(configuredAppUrl).origin:window.location.origin;
+   const link=baseUrl+"/?invite="+encodeURIComponent(String(data));
    setInviteLink(link);
    try{await navigator.clipboard.writeText(link);setNotice("Invitation link copied. Share it with the invited person.");}
    catch{setNotice("Invitation created. Copy the link below to share it.");}
@@ -255,7 +260,13 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    <div className="team-stat"><Building2 size={17}/><span>Departments</span><strong>{departments.length}</strong></div>
    <div className="team-stat"><BarChart3 size={17}/><span>{selectedDept?.name||"Selected department"} pipeline</span><strong>₹{Math.round(openPipeline).toLocaleString("en-IN")}</strong></div>
    <div className="team-stat"><ClipboardCheck size={17}/><span>Reports awaiting review</span><strong>{isManager?pendingReports.length:"—"}</strong></div>
+   {canInvite&&<div className="team-stat"><Users size={17}/><span>Join requests</span><strong>{pendingJoinRequests.length}</strong></div>}
   </div>
+
+  {canInvite&&<section className="team-card join-requests-card" id="join-requests"><div className="team-card-head"><div><span className="team-eyebrow">TEAM ACCESS</span><h3>Join requests <span className="team-count">{pendingJoinRequests.length}</span></h3><p>Review teammate access requests here. Approvals happen inside Lumvik Leads; no Vercel project access is required.</p></div><button className="button secondary" type="button" onClick={()=>void load()}><RefreshCw size={14}/> Refresh requests</button></div>
+   {pendingJoinRequests.map(i=><article className="review-card join-request-card" key={i.id}><div className="review-card-head"><strong>{i.requested_email||i.email||"New teammate"}</strong><span>{roleLabel[i.company_role]} · {i.department_name||"No department"}</span></div><p>Requested {i.requested_at?dateText(i.requested_at):"recently"} · Invitation created {dateText(i.created_at)}</p><div className="invitation-review-actions"><button className="button primary" type="button" disabled={busy} onClick={()=>void reviewInvitation(i.id,"approved")}>Approve access</button><input aria-label={"Rejection reason for "+(i.requested_email||"request")} value={inviteReviewReason} onChange={e=>setInviteReviewReason(e.target.value)} placeholder="Reason for rejection"/><button className="button secondary" type="button" disabled={busy||inviteReviewReason.trim().length<3} onClick={()=>void reviewInvitation(i.id,"rejected")}>Reject</button></div></article>)}
+   {pendingJoinRequests.length===0&&<p className="team-empty">No join requests are waiting for approval.</p>}
+  </section>}
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">ORGANISATION</span><h3>Company hierarchy</h3><p>Founder and Co-founder control departments and role assignments. Each department has one Team Leader and one Assistant Team Leader.</p></div></div>
    <div className="hierarchy-row">{(["founder","co_founder","manager","team_leader","assistant_team_leader","teammate"] as Role[]).map(r=><div className={"hierarchy-level "+(role===r?"current":"")} key={r}><span>{roleLabel[r]}</span><strong>{members.filter(m=>m.company_role===r).length}</strong></div>)}</div>
@@ -276,7 +287,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
     <button className="button primary" disabled={busy}><Plus size={14}/> Create invitation link</button>
    </form>
    {inviteLink&&<div className="invite-link-result"><span>Copy or share this invitation link</span><code>{inviteLink}</code><button className="button secondary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(inviteLink);setNotice("Invitation link copied.");}catch{setError("Clipboard access is unavailable; select and copy the link.");}}}><Copy size={14}/> Copy link</button><button className="button primary" type="button" onClick={async()=>{try{if(navigator.share){await navigator.share({title:"Join our LUMVIK LEADS workspace",text:"You have been invited to join our team. Open this secure invitation link to request access.",url:inviteLink});}else{await navigator.clipboard.writeText(inviteLink);setNotice("Invitation link copied. Share it using your email or messaging app.");}}catch(e:any){if(e?.name!=="AbortError")setError("Could not open the share menu. Copy the link instead.");}}}><Send size={14}/> Share invitation</button></div>}
-   <div className="invitation-list">{invitations.map(i=><article className="invitation-row" key={i.id}><div><strong>{i.email||"Anyone with this link"} · {roleLabel[i.company_role]}</strong><span>{i.department_name||"No department"} · {i.requested_email?("Requested by "+i.requested_email+" · "):""}{i.status==="Awaiting approval"&&i.requested_at?("Requested "+dateText(i.requested_at)):("Expires "+dateText(i.expires_at))}</span>{i.status==="Rejected"&&i.rejection_reason&&<small className="invitation-rejection">Reason: {i.rejection_reason}</small>}</div><span className={"invitation-status status-"+i.status.toLowerCase().replaceAll(" ","-")}>{i.status}</span>{i.status==="Awaiting approval"&&<div className="invitation-review-actions"><button className="button primary" disabled={busy} onClick={()=>void reviewInvitation(i.id,"approved")}>Approve</button><input aria-label="Rejection reason" value={inviteReviewReason} onChange={e=>setInviteReviewReason(e.target.value)} placeholder="Reason (required to reject)"/><button className="button secondary" disabled={busy||inviteReviewReason.trim().length<3} onClick={()=>void reviewInvitation(i.id,"rejected")}>Reject</button></div>}{(i.status==="Pending"||i.status==="Awaiting approval")&&<button className="button secondary" disabled={busy} onClick={()=>void revokeInvitation(i.id)}>Revoke</button>}</article>)}{invitations.length===0&&<p className="team-empty">No invitations yet.</p>}</div>
+   <div className="invitation-list">{invitations.map(i=><article className="invitation-row" key={i.id}><div><strong>{i.email||"Anyone with this link"} · {roleLabel[i.company_role]}</strong><span>{i.department_name||"No department"} · {i.requested_email?("Requested by "+i.requested_email+" · "):""}{i.status==="Awaiting approval"&&i.requested_at?("Requested "+dateText(i.requested_at)):("Expires "+dateText(i.expires_at))}</span>{i.status==="Rejected"&&i.rejection_reason&&<small className="invitation-rejection">Reason: {i.rejection_reason}</small>}</div><span className={"invitation-status status-"+i.status.toLowerCase().replaceAll(" ","-")}>{i.status}</span>{i.status==="Pending"&&<button className="button secondary" disabled={busy} onClick={()=>void revokeInvitation(i.id)}>Revoke</button>}</article>)}{invitations.length===0&&<p className="team-empty">No invitations yet.</p>}</div>
   </section>}
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">LEAD TRANSFERS</span><h3>Department transfer requests</h3><p>A lead remains in its current department until the receiving department's Team Leader accepts the request.</p></div></div>
