@@ -142,12 +142,14 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  async function createInvitation(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");setNotice("");
   try{
-   const {data,error:e}=await supabase.rpc("create_workspace_invitation",{target_workspace:workspaceId,target_email:inviteEmail.trim()||null,target_role:inviteRole,target_department:inviteDepartment||null,expiry_days:inviteExpiry});
-   if(e)throw e;
    const configuredAppUrl=process.env.NEXT_PUBLIC_APP_URL?.trim();
    const isLocalhost=window.location.hostname==="localhost"||window.location.hostname==="127.0.0.1";
-   if(!configuredAppUrl&&!isLocalhost)throw new Error("Invitation created, but the public app URL is not configured. Set NEXT_PUBLIC_APP_URL in Vercel to your stable production domain, redeploy, then create a new invitation.");
-   const baseUrl=configuredAppUrl?new URL(configuredAppUrl).origin:window.location.origin;
+   if(!configuredAppUrl&&!isLocalhost)throw new Error("Set NEXT_PUBLIC_APP_URL in Vercel to your stable public production domain, then redeploy before creating invitation links. Do not use a deployment-specific preview URL.");
+   const parsedAppUrl=configuredAppUrl?new URL(configuredAppUrl):null;
+   if(parsedAppUrl&&parsedAppUrl.protocol!=="https:"&&!isLocalhost)throw new Error("NEXT_PUBLIC_APP_URL must use HTTPS.");
+   const baseUrl=parsedAppUrl?parsedAppUrl.origin:window.location.origin;
+   const {data,error:e}=await supabase.rpc("create_workspace_invitation",{target_workspace:workspaceId,target_email:inviteEmail.trim()||null,target_role:inviteRole,target_department:inviteDepartment||null,expiry_days:inviteExpiry});
+   if(e)throw e;
    const link=baseUrl+"/?invite="+encodeURIComponent(String(data));
    setInviteLink(link);
    try{await navigator.clipboard.writeText(link);setNotice("Invitation link copied. Share it with the invited person.");}
