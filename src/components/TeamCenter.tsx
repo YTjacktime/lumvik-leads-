@@ -144,7 +144,11 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    .catch(()=>undefined)
    .then(async()=>{
     if(presenceChannelRef.current!==presence)return;
-    await presence.track({user_id:user.id,typing:typingDesiredRef.current});
+    if(typingDesiredRef.current){
+     await presence.track({user_id:user.id,typing:true});
+    }else{
+     await presence.untrack();
+    }
    });
  };
  const updateTyping=(value:string)=>{
