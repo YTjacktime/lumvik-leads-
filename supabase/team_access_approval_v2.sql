@@ -327,14 +327,78 @@ begin
 end;
 $$;
 
+-- Remove workspace access without exposing direct DELETE privileges to clients.
+create or replace function public.remove_workspace_member(target_workspace uuid,target_user uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  caller_role text;
+  target_role text;
+  target_department uuid;
+  owner_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Sign in before removing a teammate'; end if;
+  if target_user = auth.uid() then raise exception 'You cannot remove your own workspace access'; end if;
+
+  select w.owner_id into owner_id from public.workspaces w where w.id = target_workspace;
+  if owner_id is null then raise exception 'Workspace not found'; end if;
+  if owner_id = target_user then raise exception 'The workspace owner cannot be removed'; end if;
+
+  select company_role into caller_role
+  from public.workspace_members
+  where workspace_id = target_workspace and user_id = auth.uid();
+
+  select company_role, department_id into target_role, target_department
+  from public.workspace_members
+  where workspace_id = target_workspace and user_id = target_user
+  for update;
+
+  if target_role is null then raise exception 'Workspace member not found'; end if;
+  if target_role = 'founder' then raise exception 'Founder access is protected'; end if;
+
+  if caller_role = 'founder' then
+    null;
+  elsif caller_role = 'co_founder' and target_role not in ('founder','co_founder') then
+    null;
+  elsif caller_role = 'manager' and target_role in ('team_leader','assistant_team_leader','teammate') then
+    null;
+  elsif caller_role in ('team_leader','assistant_team_leader')
+        and target_role = 'teammate'
+        and exists (
+          select 1 from public.workspace_members caller
+          where caller.workspace_id = target_workspace
+            and caller.user_id = auth.uid()
+            and caller.department_id = target_department
+        ) then
+    null;
+  else
+    raise exception 'Your role cannot remove this workspace member';
+  end if;
+
+  insert into public.workspace_security_audit
+    (workspace_id, actor_id, target_user_id, event_type, details)
+  values
+    (target_workspace, auth.uid(), target_user, 'workspace_member_removed',
+     jsonb_build_object('removed_role', target_role, 'department_id', target_department));
+
+  delete from public.workspace_members
+  where workspace_id = target_workspace and user_id = target_user;
+end;
+$;
+
 revoke all on function public.accept_workspace_invitation(text) from public, anon;
 revoke all on function public.review_workspace_invitation(uuid,text,text) from public, anon;
 revoke all on function public.list_workspace_invitations(uuid) from public, anon;
 revoke all on function public.revoke_workspace_invitation(uuid) from public, anon;
+revoke all on function public.remove_workspace_member(uuid,uuid) from public, anon;
 
 grant execute on function public.accept_workspace_invitation(text) to authenticated;
 grant execute on function public.review_workspace_invitation(uuid,text,text) to authenticated;
 grant execute on function public.list_workspace_invitations(uuid) to authenticated;
 grant execute on function public.revoke_workspace_invitation(uuid) to authenticated;
+grant execute on function public.remove_workspace_member(uuid,uuid) to authenticated;
 
 commit;
