@@ -12,7 +12,7 @@ type TeamMessage = {id:string;workspace_id:string;department_id:string|null;chan
 type LeadSummary = {id:string;department_id:string|null;status:string;estimated_value:number};
 type Activity = {id:string;lead_id:string;kind:string;body:string;created_at:string;actor_id:string|null};
 type LeadTransfer = {id:string;workspace_id:string;lead_id:string;source_department_id:string;target_department_id:string;requested_by:string;status:"pending"|"accepted"|"declined";reviewed_by:string|null;reviewed_at:string|null;decision_note:string|null;created_at:string};
-type Invitation = {id:string;email:string|null;company_role:Role;department_id:string|null;department_name:string|null;created_at:string;expires_at:string;status:"Pending"|"Accepted"|"Expired"|"Revoked"};
+type Invitation = {id:string;email:string|null;company_role:Role;department_id:string|null;department_name:string|null;created_at:string;expires_at:string;status:"Pending"|"Awaiting approval"|"Approved"|"Rejected"|"Expired"|"Revoked";requested_email?:string|null;requested_at?:string|null;rejection_reason?:string|null};
 
 const roleLabel:Record<Role,string>={founder:"Founder",co_founder:"Co-founder",manager:"Manager",team_leader:"Team Leader",assistant_team_leader:"Assistant Team Leader",teammate:"Teammate"};
 const dateText=(value:string)=>new Date(value).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
@@ -48,6 +48,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  const [inviteDepartment,setInviteDepartment]=useState("");
  const [inviteExpiry,setInviteExpiry]=useState(7);
  const [inviteLink,setInviteLink]=useState("");
+ const [inviteReviewReason,setInviteReviewReason]=useState("");
  const [reviewDrafts,setReviewDrafts]=useState<Record<string,{reason:string;remaining:string}>>({});
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
@@ -160,6 +161,30 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    if(loadError)throw loadError;setInvitations((rows||[]) as Invitation[]);setNotice("Invitation revoked.");
   }catch(e:any){setError(e.message||"Could not revoke this invitation.");}finally{setBusy(false);}
  }
+ async function removeMember(member:CompanyMember){
+  if(!window.confirm("Remove "+(member.email||"this teammate")+" from the workspace? Their workspace access will end immediately."))return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("remove_workspace_member",{target_workspace:workspaceId,target_user:member.user_id});
+   if(e)throw e;
+   await load();
+   setNotice("Workspace access removed.");
+  }catch(e:any){setError(e.message||"Could not remove this workspace member.");}
+  finally{setBusy(false);}
+ }
+ async function reviewInvitation(id:string,decision:"approved"|"rejected"){
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error:e}=await supabase.rpc("review_workspace_invitation",{target_invitation:id,decision,reason:decision==="rejected"?inviteReviewReason.trim():null});
+   if(e)throw e;
+   setInviteReviewReason("");
+   const {data:rows,error:loadError}=await supabase.rpc("list_workspace_invitations",{target_workspace:workspaceId});
+   if(loadError)throw loadError;
+   setInvitations((rows||[]) as Invitation[]);
+   setNotice(decision==="approved"?"Join request approved. The teammate can now sign in to the workspace.":"Join request rejected.");
+  }catch(e:any){setError(e.message||"Could not review this join request.");}
+  finally{setBusy(false);}
+ }
  async function requestLeadTransfer(e:FormEvent){
   e.preventDefault();if(!transferLead||!transferDepartment||!myDepartment){setError("Choose a lead and destination department.");return;}
   setBusy(true);setError("");setNotice("");
@@ -234,7 +259,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">ORGANISATION</span><h3>Company hierarchy</h3><p>Founder and Co-founder control departments and role assignments. Each department has one Team Leader and one Assistant Team Leader.</p></div></div>
    <div className="hierarchy-row">{(["founder","co_founder","manager","team_leader","assistant_team_leader","teammate"] as Role[]).map(r=><div className={"hierarchy-level "+(role===r?"current":"")} key={r}><span>{roleLabel[r]}</span><strong>{members.filter(m=>m.company_role===r).length}</strong></div>)}</div>
-   <div className="team-member-list">{members.map(m=><div className="team-member" key={m.user_id}><div className="team-avatar">{(m.email||"U").slice(0,1).toUpperCase()}</div><div className="team-member-main"><strong>{m.email||m.user_id}</strong><span>{m.department_name||"No department"} · Joined {new Date(m.joined_at).toLocaleDateString("en-IN")}</span></div><span className={"team-role role-"+m.company_role}>{roleLabel[m.company_role]}</span></div>)}</div>
+   <div className="team-member-list">{members.map(m=><div className="team-member" key={m.user_id}><div className="team-avatar">{(m.email||"U").slice(0,1).toUpperCase()}</div><div className="team-member-main"><strong>{m.email||m.user_id}</strong><span>{m.department_name||"No department"} · Joined {new Date(m.joined_at).toLocaleDateString("en-IN")}</span></div><span className={"team-role role-"+m.company_role}>{roleLabel[m.company_role]}</span>{m.user_id!==user.id&&(role==="founder"&&m.company_role!=="founder"||(role==="co_founder"&&m.company_role!=="founder"&&m.company_role!=="co_founder")||(role==="manager"&&["team_leader","assistant_team_leader","teammate"].includes(m.company_role))||((role==="team_leader"||role==="assistant_team_leader")&&m.company_role==="teammate"&&m.department_id===myDepartment))&&<button className="button secondary member-remove-button" disabled={busy} onClick={()=>void removeMember(m)}>Remove access</button>}</div>)}</div>
   </section>
 
   {isFounder&&<section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">FOUNDER CONTROLS</span><h3>Departments &amp; assignments</h3><p>Create departments, then assign managers, leaders and teammates.</p></div></div>
@@ -250,8 +275,8 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
     <label>Expires after<select value={inviteExpiry} onChange={e=>setInviteExpiry(Number(e.target.value))}><option value={1}>1 day</option><option value={7}>7 days</option><option value={14}>14 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></label>
     <button className="button primary" disabled={busy}><Plus size={14}/> Create invitation link</button>
    </form>
-   {inviteLink&&<div className="invite-link-result"><span>Copy this link to share it</span><code>{inviteLink}</code><button className="button secondary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(inviteLink);setNotice("Invitation link copied.");}catch{setError("Clipboard access is unavailable; select and copy the link.");}}}><Copy size={14}/> Copy link</button></div>}
-   <div className="invitation-list">{invitations.map(i=><article className="invitation-row" key={i.id}><div><strong>{i.email||"Anyone with this link"} · {roleLabel[i.company_role]}</strong><span>{i.department_name||"No department"} · Expires {dateText(i.expires_at)}</span></div><span className={"invitation-status status-"+i.status.toLowerCase()}>{i.status}</span>{i.status==="Pending"&&<button className="button secondary" disabled={busy} onClick={()=>void revokeInvitation(i.id)}>Revoke</button>}</article>)}{invitations.length===0&&<p className="team-empty">No invitations yet.</p>}</div>
+   {inviteLink&&<div className="invite-link-result"><span>Copy or share this invitation link</span><code>{inviteLink}</code><button className="button secondary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(inviteLink);setNotice("Invitation link copied.");}catch{setError("Clipboard access is unavailable; select and copy the link.");}}}><Copy size={14}/> Copy link</button><button className="button primary" type="button" onClick={async()=>{try{if(navigator.share){await navigator.share({title:"Join our LUMVIK LEADS workspace",text:"You have been invited to join our team. Open this secure invitation link to request access.",url:inviteLink});}else{await navigator.clipboard.writeText(inviteLink);setNotice("Invitation link copied. Share it using your email or messaging app.");}}catch(e:any){if(e?.name!=="AbortError")setError("Could not open the share menu. Copy the link instead.");}}}><Send size={14}/> Share invitation</button></div>}
+   <div className="invitation-list">{invitations.map(i=><article className="invitation-row" key={i.id}><div><strong>{i.email||"Anyone with this link"} · {roleLabel[i.company_role]}</strong><span>{i.department_name||"No department"} · {i.requested_email?("Requested by "+i.requested_email+" · "):""}{i.status==="Awaiting approval"&&i.requested_at?("Requested "+dateText(i.requested_at)):("Expires "+dateText(i.expires_at))}</span>{i.status==="Rejected"&&i.rejection_reason&&<small className="invitation-rejection">Reason: {i.rejection_reason}</small>}</div><span className={"invitation-status status-"+i.status.toLowerCase().replaceAll(" ","-")}>{i.status}</span>{i.status==="Awaiting approval"&&<div className="invitation-review-actions"><button className="button primary" disabled={busy} onClick={()=>void reviewInvitation(i.id,"approved")}>Approve</button><input aria-label="Rejection reason" value={inviteReviewReason} onChange={e=>setInviteReviewReason(e.target.value)} placeholder="Reason (required to reject)"/><button className="button secondary" disabled={busy||inviteReviewReason.trim().length<3} onClick={()=>void reviewInvitation(i.id,"rejected")}>Reject</button></div>}{(i.status==="Pending"||i.status==="Awaiting approval")&&<button className="button secondary" disabled={busy} onClick={()=>void revokeInvitation(i.id)}>Revoke</button>}</article>)}{invitations.length===0&&<p className="team-empty">No invitations yet.</p>}</div>
   </section>}
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">LEAD TRANSFERS</span><h3>Department transfer requests</h3><p>A lead remains in its current department until the receiving department's Team Leader accepts the request.</p></div></div>

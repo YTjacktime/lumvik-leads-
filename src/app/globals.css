@@ -533,3 +533,19 @@
 .invitation-welcome span{font-size:10px;line-height:1.55;color:var(--muted)}
 @media(max-width:900px){.invitation-form{grid-template-columns:1fr 1fr}.invitation-form button{grid-column:1/-1;justify-self:start}}
 @media(max-width:650px){.invitation-form{grid-template-columns:1fr}.invitation-form button{grid-column:auto}.invite-link-result{grid-template-columns:1fr}.invitation-row{align-items:flex-start;flex-wrap:wrap}.invitation-row>div{flex-basis:calc(100% - 10px)}.invitation-row>button{margin-left:auto}}
+
+
+/* Team access approval v2 */
+.join-pending-card { text-align: center; }
+.join-pending-icon { width: 58px; height: 58px; margin: 18px auto; display: grid; place-items: center; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 18px; color: var(--text, #171717); background: var(--surface, rgba(255,255,255,.04)); }
+.join-pending-card .invitation-welcome { text-align: left; margin: 22px 0; }
+.invitation-review-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.invitation-review-actions input { min-width: 150px; max-width: 220px; }
+.invitation-rejection { display: block; margin-top: 5px; color: #b45309; }
+.invitation-status.status-awaiting-approval { color: #9a6700; background: rgba(234,179,8,.12); }
+.invitation-status.status-approved { color: #15803d; background: rgba(34,197,94,.12); }
+.invitation-status.status-rejected { color: #b91c1c; background: rgba(239,68,68,.1); }
+@media (max-width: 640px) {
+  .invitation-review-actions { width: 100%; }
+  .invitation-review-actions input { flex: 1 1 100%; max-width: none; }
+}
