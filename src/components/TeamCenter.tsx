@@ -26,8 +26,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  const [typingUserIds,setTypingUserIds]=useState<string[]>([]);
  const presenceChannelRef=useRef<any>(null);
  const typingTimeoutRef=useRef<ReturnType<typeof setTimeout>|null>(null);
- const typingDesiredRef=useRef(false);
- const typingTrackQueueRef=useRef<Promise<unknown>>(Promise.resolve());
+ const typingExpiryTimersRef=useRef<Map<string,ReturnType<typeof setTimeout>>>(new Map());
  const [leads,setLeads]=useState<LeadSummary[]>([]);
  const [activities,setActivities]=useState<Activity[]>([]);
  const [transfers,setTransfers]=useState<LeadTransfer[]>([]);
@@ -111,59 +110,59 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  useEffect(()=>{
   const scope=channel==="department"?currentDepartment:"global";
   if(channel==="department"&&!currentDepartment){setTypingUserIds([]);return;}
-  const presence=supabase.channel("company-chat-typing:"+workspaceId+":"+channel+":"+scope,{config:{presence:{key:user.id}}});
-  presenceChannelRef.current=presence;
-  presence
+  const chatChannel=supabase.channel("company-chat-live:"+workspaceId+":"+channel+":"+scope);
+  presenceChannelRef.current=chatChannel;
+  chatChannel
    .on("postgres_changes",{event:"INSERT",schema:"public",table:"team_messages",filter:"workspace_id=eq."+workspaceId},(payload:any)=>{
     const incoming=payload.new as TeamMessage;
     if(incoming.channel_type!==channel)return;
     if(channel==="department"&&incoming.department_id!==currentDepartment)return;
     setMessages(previous=>previous.some(item=>item.id===incoming.id)?previous:[...previous,incoming].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()));
    })
-   .on("presence",{event:"sync"},()=>{
-    const state=presence.presenceState() as Record<string,Array<{user_id?:string;typing?:boolean}>>;
-    const active=Object.values(state).flat().filter(entry=>entry.user_id&&entry.typing).map(entry=>entry.user_id as string);
-    setTypingUserIds([...new Set(active)]);
+   .on("broadcast",{event:"typing"},({payload}:any)=>{
+    const senderId=payload?.user_id;
+    if(typeof senderId!=="string"||senderId===user.id)return;
+    const previousTimer=typingExpiryTimersRef.current.get(senderId);
+    if(previousTimer)clearTimeout(previousTimer);
+    if(payload?.typing===true){
+     setTypingUserIds(previous=>previous.includes(senderId)?previous:[...previous,senderId]);
+     const timer=setTimeout(()=>{
+      setTypingExpiryTimersRef.current.delete(senderId);
+      setTypingUserIds(previous=>previous.filter(id=>id!==senderId));
+     },5000);
+     typingExpiryTimersRef.current.set(senderId,timer);
+    }else if(payload?.typing===false){
+     typingExpiryTimersRef.current.delete(senderId);
+     setTypingUserIds(previous=>previous.filter(id=>id!==senderId));
+    }
    })
-   .subscribe(async(status:string)=>{
-    if(status==="SUBSCRIBED") queueTypingPresence(presence,false);
-   });
+   .subscribe();
   return ()=>{
    if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
-   typingDesiredRef.current=false;
-   void presence.untrack();
-   void supabase.removeChannel(presence);
-   if(presenceChannelRef.current===presence)presenceChannelRef.current=null;
+   void chatChannel.send({type:"broadcast",event:"typing",payload:{user_id:user.id,typing:false}});
+   for(const timer of typingExpiryTimersRef.current.values())clearTimeout(timer);
+   typingExpiryTimersRef.current.clear();
    setTypingUserIds([]);
+   void supabase.removeChannel(chatChannel);
+   if(presenceChannelRef.current===chatChannel)presenceChannelRef.current=null;
   };
  },[supabase,workspaceId,channel,currentDepartment,user.id]);
 
- const queueTypingPresence=(presence:any,typing:boolean)=>{
-  typingDesiredRef.current=typing;
-  typingTrackQueueRef.current=typingTrackQueueRef.current
-   .catch(()=>undefined)
-   .then(async()=>{
-    if(presenceChannelRef.current!==presence)return;
-    if(typingDesiredRef.current){
-     await presence.track({user_id:user.id,typing:true});
-    }else{
-     await presence.untrack();
-    }
-   });
+ const publishTyping=(typing:boolean)=>{
+  const chatChannel=presenceChannelRef.current;
+  if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
+  setTypingUserIds(previous=>typing?(previous.includes(user.id)?previous:[...previous,user.id]):previous.filter(id=>id!==user.id));
+  if(chatChannel)void chatChannel.send({type:"broadcast",event:"typing",payload:{user_id:user.id,typing}}).catch(()=>undefined);
  };
  const updateTyping=(value:string)=>{
   setMessage(value);
-  if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
-  const presence=presenceChannelRef.current;
-  if(!presence)return;
   const hasText=value.trim().length>0;
-  queueTypingPresence(presence,hasText);
-  if(hasText)typingTimeoutRef.current=setTimeout(()=>queueTypingPresence(presence,false),1800);
+  publishTyping(hasText);
+  if(hasText)typingTimeoutRef.current=setTimeout(()=>publishTyping(false),1800);
  };
  const stopTyping=()=>{
   if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
-  const presence=presenceChannelRef.current;
-  if(presence)queueTypingPresence(presence,false);
+  publishTyping(false);
  };
 
  const peopleById=useMemo(()=>new Map(members.map(m=>[m.user_id,m])),[members]);
