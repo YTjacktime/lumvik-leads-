@@ -35,7 +35,7 @@ Do not paste provider secrets into client-side code or commit them to GitHub. Us
 10. Run `supabase/optional_lead_website_migration.sql`.
 11. Run `supabase/founder_roles_invitations_migration.sql` to hash invite tokens, protect role assignment, and install secure invitation RPCs and restricted Founder recovery.
 12. Run `supabase/team_invitation_approval_migration.sql` after it. This changes invitation acceptance into a join request and grants workspace membership only after an authorised Team Center approval.
-13. Configure Supabase Auth email confirmation as appropriate for your deployment.
+13. In Supabase → Authentication → URL Configuration, set the Site URL to the stable production URL and add that same production origin (for example `https://app.example.com/**`) to the Redirect URLs allow list. Invitation signup confirmation uses this redirect with the original `?invite=` token preserved. Configure email confirmation as appropriate for your deployment.
 
 The security and Founder recovery migrations must be run in Supabase; pushing them to GitHub does not execute them automatically. After running the migration, sign in with the confirmed `madhujana2009@gmail.com` account to attempt recovery. Recovery changes only an existing membership in a workspace owned by that account; if no single match exists, it stops without creating or changing a workspace.
 
