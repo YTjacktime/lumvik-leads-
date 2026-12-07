@@ -7,7 +7,7 @@ A multi-tenant lead management workspace built with Next.js 15, TypeScript, Reac
 - Seven-stage sales pipeline with mouse, touch and iPad-friendly movement
 - Lead profiles, editable details, internal notes and activity history
 - Follow-up tasks with due dates, completion and overdue indicators
-- Secure, single-use workspace invitation links with expiry, revocation and status tracking
+- Secure, single-use workspace invitation links with expiry, revocation, and in-app approval queue (no Vercel team access required)
 - Protected company roles, confirmed role changes, Founder recovery and member directory
 - Dashboard metrics, stage breakdown and CSV export
 - Free, copy-ready follow-up message templates (no AI API required)\n- Gmail OAuth connection, recent-message API and Gmail draft creation API\n- WhatsApp Business Cloud API connection, outbound messages and signed inbound webhook
@@ -33,8 +33,9 @@ Do not paste provider secrets into client-side code or commit them to GitHub. Us
 8. Run `supabase/display_names_migration.sql`.
 9. Run `supabase/integrations_migration.sql`.
 10. Run `supabase/optional_lead_website_migration.sql`.
-11. Run `supabase/founder_roles_invitations_migration.sql` last. It hashes and removes stored plaintext invite tokens, protects role assignment, adds secure invitation RPCs, and installs restricted Founder recovery.
-12. Configure Supabase Auth email confirmation as appropriate for your deployment.
+11. Run `supabase/founder_roles_invitations_migration.sql` to hash invite tokens, protect role assignment, and install secure invitation RPCs and restricted Founder recovery.
+12. Run `supabase/team_invitation_approval_migration.sql` after it. This changes invitation acceptance into a join request and grants workspace membership only after an authorised Team Center approval.
+13. Configure Supabase Auth email confirmation as appropriate for your deployment.
 
 The security and Founder recovery migrations must be run in Supabase; pushing them to GitHub does not execute them automatically. After running the migration, sign in with the confirmed `madhujana2009@gmail.com` account to attempt recovery. Recovery changes only an existing membership in a workspace owned by that account; if no single match exists, it stops without creating or changing a workspace.
 
@@ -42,6 +43,7 @@ The security and Founder recovery migrations must be run in Supabase; pushing th
 Copy `.env.example` to `.env.local` and set:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_APP_URL` — the stable, public production URL used in team invitation links. Do not set this to a deployment-specific Vercel preview URL. Keep preview deployments protected; the production URL must be publicly reachable by invited teammates.
 
 Never expose a Supabase service-role key in browser code. Never commit `.env.local`.
 
