@@ -120,15 +120,14 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
    })
    .on("presence",{event:"sync"},()=>{
     const state=presence.presenceState() as Record<string,Array<{user_id?:string;typing?:boolean}>>;
-    const active=Object.values(state).flat().filter(entry=>entry.user_id&&entry.user_id!==user.id&&entry.typing).map(entry=>entry.user_id as string);
+    const active=Object.values(state).flat().filter(entry=>entry.user_id&&entry.typing).map(entry=>entry.user_id as string);
     setTypingUserIds([...new Set(active)]);
    })
    .subscribe(async(status:string)=>{
     if(status==="SUBSCRIBED") await presence.track({user_id:user.id,typing:false});
    });
   return ()=>{
-   if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
-   void presence.untrack();
+   if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);   void presence.untrack();
    void supabase.removeChannel(presence);
    if(presenceChannelRef.current===presence)presenceChannelRef.current=null;
    setTypingUserIds([]);
@@ -257,8 +256,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   setBusy(true);setError("");setNotice("");
   try{
    const {error:e}=await supabase.rpc("set_department_reporting",{target_workspace:workspaceId,target_department:dept.id,required,frequency_days:14});
-   if(e)throw e;await load();setNotice(required?"Fortnightly reports enabled.":"Scheduled reports disabled.");
-  }catch(e:any){setError(e.message||"Could not update report settings.");}finally{setBusy(false);}
+   if(e)throw e;await load();setNotice(required?"Fortnightly reports enabled.":"Scheduled reports disabled.");  }catch(e:any){setError(e.message||"Could not update report settings.");}finally{setBusy(false);}
  }
  async function sendMessage(e:FormEvent){
   e.preventDefault();if(!message.trim())return;
