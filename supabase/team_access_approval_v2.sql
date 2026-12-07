@@ -180,6 +180,10 @@ begin
   from public.workspace_members
   where workspace_id = invite_row.workspace_id and user_id = auth.uid();
 
+  if invite_row.company_role in ('co_founder','manager') and caller_role not in ('founder','co_founder') then
+    raise exception 'Only the Founder or Co-founder can approve this leadership role';
+  end if;
+
   if caller_role in ('founder','co_founder','manager') then
     null;
   elsif caller_role in ('team_leader','assistant_team_leader')
@@ -215,7 +219,9 @@ end;
 $$;
 
 -- Return pending approvals as a distinct status and include the requester's email.
-create or replace function public.list_workspace_invitations(target_workspace uuid)
+-- Drop first because PostgreSQL cannot change a table-returning function's OUT columns via CREATE OR REPLACE.
+drop function if exists public.list_workspace_invitations(uuid);
+create function public.list_workspace_invitations(target_workspace uuid)
 returns table(
   id uuid,
   email text,
