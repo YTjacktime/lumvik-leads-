@@ -141,7 +141,30 @@ export default function Home(){
   }catch(e:any){setError(e.message||"Could not save your display name.");}
   finally{setNameBusy(false);}
  }
- async function authenticate(e:FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setError("");setNotice("");const r=mode==="signup"?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});if(r.error)setError(r.error.message);else if(mode==="signup"&&!r.data.session)setNotice("Account created. Confirm your email, then sign in.");setBusy(false);}
+ async function authenticate(e:FormEvent){
+  e.preventDefault();if(!supabase)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   let result;
+   if(mode==="signup"){
+    const inviteToken=new URLSearchParams(window.location.search).get("invite");
+    const configuredAppUrl=process.env.NEXT_PUBLIC_APP_URL?.trim();
+    const redirectBase=configuredAppUrl||window.location.origin;
+    const emailRedirectTo=new URL("/",redirectBase);
+    if(inviteToken)emailRedirectTo.searchParams.set("invite",inviteToken);
+    result=await supabase.auth.signUp({email,password,options:{emailRedirectTo:emailRedirectTo.toString()}});
+   }else{
+    result=await supabase.auth.signInWithPassword({email,password});
+   }
+   if(result.error)throw result.error;
+   if(mode==="signup"&&!result.data.session){
+    setNotice(new URLSearchParams(window.location.search).has("invite")
+      ?"Account created. Confirm the email address using the link we sent. You will return to Lumvik Leads with your invitation and can submit your join request."
+      :"Account created. Confirm your email, then sign in.");
+   }
+  }catch(e:any){setError(e.message||"Could not authenticate.");}
+  finally{setBusy(false);}
+ }
  async function logActivity(leadId:string,kind:string,body:string){if(!supabase||!workspaceId||!user)return;const {error:e}=await supabase.from("lead_activities").insert({workspace_id:workspaceId,lead_id:leadId,actor_id:user.id,kind,body});if(e)throw e;const {data}=await supabase.from("lead_activities").select("id,lead_id,kind,body,created_at,actor_id").eq("lead_id",leadId).order("created_at",{ascending:false}).limit(30);setActivities(data||[]);}
  async function addLead(e:FormEvent){e.preventDefault();if(!supabase||!workspaceId||!user||!newLead.name.trim())return;setBusy(true);setError("");try{const {data,error:e2}=await supabase.from("leads").insert({workspace_id:workspaceId,created_by:user.id,name:newLead.name.trim(),company:newLead.company.trim()||null,email:newLead.email.trim()||null,phone:newLead.phone.trim()||null,website:newLead.website.trim()||null,source:newLead.source,status:"New",estimated_value:Number(newLead.value)||0}).select("*").single();if(e2)throw e2;const l:Lead={id:data.id,name:data.name,company:data.company||"",email:data.email||"",phone:data.phone||"",website:data.website||"",source:data.source,status:data.status,value:Number(data.estimated_value)||0,notes:data.notes||"",date:"Today",createdBy:user.id};setLeads(p=>[l,...p]);await logActivity(l.id,"created","Lead created");setShowAdd(false);setNewLead({name:"",company:"",email:"",phone:"",website:"",value:"",source:"Manual"});}catch(e:any){setError(e.message);}finally{setBusy(false);}}
  async function updateLead(patch:Partial<Lead>){if(!supabase||!selected)return;setBusy(true);setError("");try{const dbPatch:any={};if(patch.status)dbPatch.status=patch.status;if(patch.name!==undefined)dbPatch.name=patch.name;if(patch.company!==undefined)dbPatch.company=patch.company;if(patch.email!==undefined)dbPatch.email=patch.email;if(patch.phone!==undefined)dbPatch.phone=patch.phone;if(patch.website!==undefined)dbPatch.website=patch.website;if(patch.value!==undefined)dbPatch.estimated_value=patch.value;if(patch.notes!==undefined)dbPatch.notes=patch.notes;dbPatch.updated_at=new Date().toISOString();const {error:e}=await supabase.from("leads").update(dbPatch).eq("id",selected.id);if(e)throw e;const next={...selected,...patch};setSelected(next);setLeads(p=>p.map(x=>x.id===selected.id?next:x));if(patch.status)await logActivity(selected.id,"status","Status changed to "+patch.status);else await logActivity(selected.id,"updated","Lead details updated");}catch(e:any){setError(e.message);}finally{setBusy(false);}}
