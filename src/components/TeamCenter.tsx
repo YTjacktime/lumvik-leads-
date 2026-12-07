@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SupabaseClient, User } from "@supabase/supabase-js";
 import { Building2, MessageCircle, Send, Users, ClipboardCheck, ShieldCheck, RefreshCw, Plus, BarChart3, Clock3, Copy, X } from "lucide-react";
 
@@ -23,6 +23,9 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
  const [departments,setDepartments]=useState<Department[]>([]);
  const [reports,setReports]=useState<Report[]>([]);
  const [messages,setMessages]=useState<TeamMessage[]>([]);
+ const [typingUserIds,setTypingUserIds]=useState<string[]>([]);
+ const presenceChannelRef=useRef<any>(null);
+ const typingTimeoutRef=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [leads,setLeads]=useState<LeadSummary[]>([]);
  const [activities,setActivities]=useState<Activity[]>([]);
  const [transfers,setTransfers]=useState<LeadTransfer[]>([]);
@@ -102,6 +105,43 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
 
  useEffect(()=>{void load().catch(e=>setError(e.message||"Could not load team data."));},[load]);
  useEffect(()=>{void loadMessages();},[loadMessages]);
+
+ useEffect(()=>{
+  const scope=channel==="department"?currentDepartment:"global";
+  if(channel==="department"&&!currentDepartment){setTypingUserIds([]);return;}
+  const presence=supabase.channel("company-chat-typing:"+workspaceId+":"+channel+":"+scope,{config:{presence:{key:user.id}}});
+  presenceChannelRef.current=presence;
+  presence
+   .on("presence",{event:"sync"},()=>{
+    const state=presence.presenceState() as Record<string,Array<{user_id?:string;typing?:boolean}>>;
+    const active=Object.values(state).flat().filter(entry=>entry.user_id&&entry.user_id!==user.id&&entry.typing).map(entry=>entry.user_id as string);
+    setTypingUserIds([...new Set(active)]);
+   })
+   .subscribe(async(status:string)=>{
+    if(status==="SUBSCRIBED") await presence.track({user_id:user.id,typing:false});
+   });
+  return ()=>{
+   if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
+   void presence.untrack();
+   void supabase.removeChannel(presence);
+   if(presenceChannelRef.current===presence)presenceChannelRef.current=null;
+   setTypingUserIds([]);
+  };
+ },[supabase,workspaceId,channel,currentDepartment,user.id]);
+
+ const updateTyping=(value:string)=>{
+  setMessage(value);
+  const presence=presenceChannelRef.current;
+  if(!presence)return;
+  void presence.track({user_id:user.id,typing:value.trim().length>0});
+  if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
+  if(value.trim())typingTimeoutRef.current=setTimeout(()=>{void presence.track({user_id:user.id,typing:false});},1800);
+ };
+ const stopTyping=()=>{
+  if(typingTimeoutRef.current)clearTimeout(typingTimeoutRef.current);
+  const presence=presenceChannelRef.current;
+  if(presence)void presence.track({user_id:user.id,typing:false});
+ };
 
  const peopleById=useMemo(()=>new Map(members.map(m=>[m.user_id,m])),[members]);
  const visibleActivities=useMemo(()=>{
@@ -220,7 +260,7 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   setBusy(true);setError("");
   try{
    const {error:e}=await supabase.from("team_messages").insert({workspace_id:workspaceId,department_id:channel==="department"?currentDepartment:null,channel_type:channel,sender_id:user.id,message:message.trim()});
-   if(e)throw e;setMessage("");await loadMessages();
+   if(e)throw e;setMessage("");stopTyping();await loadMessages();
   }catch(e:any){setError(e.message||"Could not send message.");}finally{setBusy(false);}
  }
  async function submitReport(e:FormEvent){
@@ -331,7 +371,8 @@ export default function TeamCenter({workspaceId,user,supabase}:{workspaceId:stri
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">TEAM COMMUNICATION</span><h3>Company chat</h3><p>Global conversation for everyone, plus private department channels.</p></div><div className="chat-tabs"><button className={channel==="global"?"active":""} onClick={()=>setChannel("global")}>Global</button><button className={channel==="department"?"active":""} onClick={()=>setChannel("department")} disabled={!myDepartment&&!isManager}>Department</button></div></div>
    {channel==="department"&&<div className="chat-department-select"><select className="team-select" value={currentDepartment} onChange={e=>setSelectedDepartment(e.target.value)}><option value="">Choose department</option>{departments.filter(d=>isManager||d.id===myDepartment).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><span>Private to this department, with management visibility.</span></div>}
    <div className="team-chat-list">{messages.map(m=>{const person=peopleById.get(m.sender_id);return <article className={"team-chat-message "+(m.sender_id===user.id?"own":"")} key={m.id}><div className="team-chat-meta"><strong>{person?.display_name||person?.email||"Workspace member"}</strong><span>{person?roleLabel[person.company_role]:"Member"}{person?.department_name?" · "+person.department_name:""} · {dateText(m.created_at)}</span></div><p>{m.message}</p></article>;})}{messages.length===0&&<p className="team-empty">No messages yet. Start the conversation.</p>}</div>
-   <form className="team-chat-compose" onSubmit={sendMessage}><input value={message} onChange={e=>setMessage(e.target.value)} placeholder={channel==="global"?"Message everyone…":"Message this department…"} maxLength={5000} required/><button className="button primary" disabled={busy||!message.trim()}><Send size={14}/> Send</button></form>
+   {typingUserIds.length>0&&<div className="team-chat-typing" aria-live="polite">{typingUserIds.length===1?((peopleById.get(typingUserIds[0])?.display_name)||"Someone")+" is typing…":typingUserIds.length===2?typingUserIds.map(id=>peopleById.get(id)?.display_name||"Someone").join(" and ")+" are typing…":"Several people are typing…"}</div>}
+   <form className="team-chat-compose" onSubmit={sendMessage}><input value={message} onChange={e=>updateTyping(e.target.value)} onBlur={stopTyping} placeholder={channel==="global"?"Message everyone…":"Message this department…"} maxLength={5000} required/><button className="button primary" disabled={busy||!message.trim()}><Send size={14}/> Send</button></form>
   </section>
 
   <section className="team-card"><div className="team-card-head"><div><span className="team-eyebrow">ACTIVITY</span><h3>{isManager?"Company activity":"Department activity"}</h3><p>Recent lead updates visible to your role.</p></div></div>
